@@ -514,41 +514,51 @@ function animateRealSoldier(s, dt, amount) {
   const rig = s.realRig;
   if (!rig) return;
 
-  const moving = amount > 0.035;
+  // Drive the gait from the character's actual movement speed. This keeps
+  // the steps synchronized with travel instead of running on a fixed timer.
+  const speed = THREE.MathUtils.clamp(amount, 0, 1) * 5.4;
+  const moving = speed > 0.12;
+  const running = speed > 3.7;
+
   if (moving) {
-    const running = amount > 0.72;
-    s.walk += dt * (running ? 10.5 : 7.0);
+    // A slower, shorter walking stride and a quicker but controlled running stride.
+    const cadence = 4.8 + speed * 1.28;
+    s.walk += dt * cadence;
+
     const phase = s.walk;
-    const stride = (running ? 0.48 : 0.34) * amount;
-    const left = Math.sin(phase) * stride;
-    const right = -left;
+    const stride = THREE.MathUtils.lerp(0.18, 0.34, THREE.MathUtils.clamp((speed - 1.5) / 3.9, 0, 1));
+    const leftSwing = Math.sin(phase) * stride;
+    const rightSwing = -leftSwing;
 
-    // Opposite leg swing: clear heel-to-toe gait rather than sliding.
-    rig.leftUpperLeg.forEach(x => { x.bone.rotation.x = x.base.x + left; });
-    rig.rightUpperLeg.forEach(x => { x.bone.rotation.x = x.base.x + right; });
+    // Alternate the thighs. Smaller arcs reduce the exaggerated bicycle-like motion.
+    rig.leftUpperLeg.forEach(x => { x.bone.rotation.x = x.base.x + leftSwing; });
+    rig.rightUpperLeg.forEach(x => { x.bone.rotation.x = x.base.x + rightSwing; });
 
-    // Bend each knee as its leg moves backward; keep the knees from locking straight.
-    const kneeBend = running ? 0.42 : 0.27;
-    const leftKnee = Math.max(0, -Math.sin(phase)) * kneeBend * amount;
-    const rightKnee = Math.max(0, Math.sin(phase)) * kneeBend * amount;
-    rig.leftLowerLeg.forEach(x => { x.bone.rotation.x = x.base.x + leftKnee; });
-    rig.rightLowerLeg.forEach(x => { x.bone.rotation.x = x.base.x + rightKnee; });
+    // Knees flex during the recovery part of each step, then extend for foot contact.
+    const kneeFlex = running ? 0.34 : 0.22;
+    const leftRecovery = Math.max(0, -Math.sin(phase + 0.25));
+    const rightRecovery = Math.max(0, Math.sin(phase + 0.25));
+    rig.leftLowerLeg.forEach(x => { x.bone.rotation.x = x.base.x + leftRecovery * kneeFlex; });
+    rig.rightLowerLeg.forEach(x => { x.bone.rotation.x = x.base.x + rightRecovery * kneeFlex; });
   } else {
-    const k = 1 - Math.exp(-14 * dt);
+    const k = 1 - Math.exp(-12 * dt);
     ['leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg'].forEach(key => {
       rig[key].forEach(x => { x.bone.rotation.x += (x.base.x - x.bone.rotation.x) * k; });
     });
   }
 
-  // Arms remain in their original weapon-ready pose. Never swing both arms forward.
+  // Keep both arms steady in the rifle-ready pose.
   ['leftArm','rightArm'].forEach(key => {
-    rig[key].forEach(x => { x.bone.rotation.x = THREE.MathUtils.damp(x.bone.rotation.x, x.base.x, 16, dt); });
+    rig[key].forEach(x => {
+      x.bone.rotation.x = THREE.MathUtils.damp(x.bone.rotation.x, x.base.x, 14, dt);
+    });
   });
 
   if (s.realModel) {
     const baseY = s.modelBaseY ?? s.realModel.position.y;
-    const bob = moving ? Math.abs(Math.sin(s.walk * 2)) * (amount > 0.72 ? 0.045 : 0.025) * amount : 0;
-    s.realModel.position.y = THREE.MathUtils.damp(s.realModel.position.y, baseY + bob, 13, dt);
+    // Very subtle vertical movement: avoid the floating/bouncing appearance.
+    const bob = moving ? Math.abs(Math.sin(s.walk * 2)) * (running ? 0.018 : 0.010) : 0;
+    s.realModel.position.y = THREE.MathUtils.damp(s.realModel.position.y, baseY + bob, 12, dt);
   }
 }
 
