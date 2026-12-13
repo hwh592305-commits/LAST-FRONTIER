@@ -278,30 +278,60 @@ function animateSoldier(s,dt,amount){
  }
 }
 
+
 function fire(){
  if(ammo<=0||reloading)return;
+
  ammo--;
  document.getElementById('ammo').textContent=ammo;
- const dir=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw));
- let target=null,best=Infinity;
- enemies.forEach(e=>{
-  if(!e.alive)return;
-  const d=new THREE.Vector3().subVectors(e.root.position,player.root.position);
-  const distance=d.length();
-  d.normalize();
-  if(distance<38&&dir.dot(d)>.72&&distance<best){
-   target=e;best=distance;
-  }
- });
- if(target){
-  target.hp-=aiming?55:35;
-  if(target.hp<=0){
-   target.alive=false;
-   target.root.visible=false;
-   updateMission();
+
+ // تحديث الكاميرا والتصويب من منتصف الشاشة
+ camera.updateMatrixWorld(true);
+
+ const raycaster=new THREE.Raycaster();
+ raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+ raycaster.far=80;
+
+ // البحث عن الأعداء الأحياء فقط
+ const aliveEnemies=enemies.filter(e=>e.alive);
+ const targets=aliveEnemies.map(e=>e.root);
+
+ const hits=raycaster.intersectObjects(targets,true);
+
+ if(hits.length>0){
+  const hit=hits[0];
+
+  // تحديد العدو المصاب
+  let target=aliveEnemies.find(e=>{
+   let obj=hit.object;
+   while(obj){
+    if(obj===e.root)return true;
+    obj=obj.parent;
+   }
+   return false;
+  });
+
+  if(target){
+   // الرأس أعلى من الجسم
+   const hitHeight=hit.point.y-target.root.position.y;
+   const headshot=hitHeight>1.8;
+
+   const damage=headshot?100:(aiming?55:35);
+   target.hp-=damage;
+
+   const status=document.getElementById('status');
+   status.textContent=headshot?'HEADSHOT!':'ENEMY HIT!';
+
+   if(target.hp<=0){
+    target.alive=false;
+    target.root.visible=false;
+    status.textContent=headshot?'HEADSHOT - ELIMINATED':'ENEMY ELIMINATED';
+    updateMission();
+   }
   }
  }
 }
+
 document.getElementById('fire').addEventListener('pointerdown',fire);
 
 document.getElementById('reload').addEventListener('click',()=>{
