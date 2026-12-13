@@ -114,13 +114,35 @@ sun.position.set(35,55,25);
 sun.castShadow=true;
 scene.add(sun);
 
-const mat=(color)=>new THREE.MeshStandardMaterial({color});
-const green=mat(0x536b3b),darkGreen=mat(0x29472b);
-const brown=mat(0x55402a),skin=mat(0xc99b73);
-const uniform=mat(0x46543a),helmet=mat(0x303a2a);
-const gunMat=mat(0x202326),enemyMat=mat(0x71352e);
+const mat=(color,roughness=.92)=>new THREE.MeshStandardMaterial({color,roughness});
+const green=mat(0x596044),darkGreen=mat(0x263b27);
+const brown=mat(0x55402a),skin=mat(0xb98565);
+const uniform=mat(0x4b5940),helmet=mat(0x303b2d);
+const gunMat=mat(0x171c1b,.62),enemyMat=mat(0x594238);
+const armorMat=mat(0x303b31),webbingMat=mat(0x746747);
+const pouchMat=mat(0x51543b),bootMat=mat(0x252821);
+const metalMat=mat(0x454b48,.55),sandbagMat=mat(0x8a8060);
+const foliage1=mat(0x29472b),foliage2=mat(0x365333),foliage3=mat(0x405b35);
 
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),green);
+// Procedural ground texture: muted soil, grass and natural variation
+const groundCanvas=document.createElement('canvas');
+groundCanvas.width=256; groundCanvas.height=256;
+const groundCtx=groundCanvas.getContext('2d');
+const groundPixels=groundCtx.createImageData(256,256);
+for(let i=0;i<groundPixels.data.length;i+=4){
+ const n=Math.random();
+ groundPixels.data[i]=Math.floor(65+n*28);
+ groundPixels.data[i+1]=Math.floor(67+n*30);
+ groundPixels.data[i+2]=Math.floor(48+n*18);
+ groundPixels.data[i+3]=255;
+}
+groundCtx.putImageData(groundPixels,0,0);
+const groundTexture=new THREE.CanvasTexture(groundCanvas);
+groundTexture.wrapS=groundTexture.wrapT=THREE.RepeatWrapping;
+groundTexture.repeat.set(12,12);
+groundTexture.colorSpace=THREE.SRGBColorSpace;
+const groundMat=new THREE.MeshStandardMaterial({map:groundTexture,roughness:1});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),groundMat);
 ground.rotation.x=-Math.PI/2;
 ground.receiveShadow=true;
 scene.add(ground);
@@ -138,15 +160,14 @@ for(let i=0;i<180;i++){
 
 function makeTree(x,z,s=1){
  const g=new THREE.Group();
- const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18*s,.25*s,2*s,7),brown);
- trunk.position.y=s;
- trunk.castShadow=true;
- g.add(trunk);
- for(let i=0;i<3;i++){
-  const leaf=new THREE.Mesh(new THREE.ConeGeometry((1.2-i*.18)*s,2*s,7),i%2?darkGreen:mat(0x315b30));
-  leaf.position.y=(2+i*.65)*s;
-  leaf.castShadow=true;
-  g.add(leaf);
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16*s,.27*s,2.2*s,8),brown);
+ trunk.position.y=1.1*s; trunk.castShadow=true; trunk.receiveShadow=true; g.add(trunk);
+ const canopyMats=[foliage1,foliage2,foliage3];
+ for(let i=0;i<4;i++){
+  const radius=(1.25-i*.17)*s;
+  const leaf=new THREE.Mesh(new THREE.ConeGeometry(radius,1.85*s,8),canopyMats[i%3]);
+  leaf.position.set((i%2?.12:-.1)*s,(2.05+i*.48)*s,(i%2?-.08:.06)*s);
+  leaf.rotation.y=i*.7; leaf.castShadow=true; leaf.receiveShadow=true; g.add(leaf);
  }
  g.position.set(x,0,z);
  scene.add(g);
@@ -157,14 +178,56 @@ for(let i=0;i<110;i++){
  makeTree(x,z,.7+Math.random()*.7);
 }
 
+// Battlefield cover: sandbag walls and supply crates
+function makeSandbagWall(x,z,count=7,rotation=0){
+ const wall=new THREE.Group();
+ for(let i=0;i<count;i++){
+  for(let row=0;row<2;row++){
+   const bag=new THREE.Mesh(new THREE.BoxGeometry(.92,.38,.48),sandbagMat);
+   bag.position.set((i-(count-1)/2)*.78+(row%2)*.28,.2+row*.34,0);
+   bag.rotation.y=(Math.random()-.5)*.08;
+   bag.castShadow=true; bag.receiveShadow=true; wall.add(bag);
+  }
+ }
+ wall.position.set(x,0,z); wall.rotation.y=rotation; scene.add(wall);
+}
+function makeCrate(x,z){
+ const crate=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.BoxGeometry(1.05,.85,.9),mat(0x4b5038));
+ body.position.y=.43; body.castShadow=true; body.receiveShadow=true; crate.add(body);
+ for(let y of [.16,.7]){
+  const band=new THREE.Mesh(new THREE.BoxGeometry(1.08,.07,.94),metalMat);
+  band.position.y=y; crate.add(band);
+ }
+ crate.position.set(x,0,z); crate.rotation.y=Math.random()*.5; scene.add(crate);
+}
+makeSandbagWall(-10,-19,8,.12);
+makeSandbagWall(12,-35,7,-.22);
+makeSandbagWall(-27,-42,6,.45);
+makeCrate(-8,-16); makeCrate(9,-32); makeCrate(27,-24);
+
+// Low shrubs add variation to the forest floor
+for(let i=0;i<75;i++){
+ const x=(Math.random()-.5)*155,z=(Math.random()-.5)*155;
+ if(Math.abs(x)<9&&Math.abs(z)<9)continue;
+ const bush=new THREE.Group();
+ for(let j=0;j<3;j++){
+  const b=new THREE.Mesh(new THREE.IcosahedronGeometry(.35+Math.random()*.25,1),j%2?foliage1:foliage2);
+  b.position.set((Math.random()-.5)*.55,.25+Math.random()*.2,(Math.random()-.5)*.55);
+  b.scale.y=.75; b.castShadow=true; bush.add(b);
+ }
+ bush.position.set(x,0,z); scene.add(bush);
+}
+
 // Articulated human soldier
 function limb(parent,w,h,d,material,x,y,z){
  const pivot=new THREE.Group();
  pivot.position.set(x,y,z);
  parent.add(pivot);
- const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+ const radius=Math.min(w,d)/2;
+ const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(radius,Math.max(.05,h-radius*2),4,8),material);
  mesh.position.y=-h/2;
- mesh.castShadow=true;
+ mesh.castShadow=true; mesh.receiveShadow=true;
  pivot.add(mesh);
  return pivot;
 }
@@ -174,34 +237,72 @@ function makeSoldier(bodyMaterial=uniform){
  const body=new THREE.Group();
  root.add(body);
 
- const torso=new THREE.Mesh(new THREE.BoxGeometry(.68,.85,.38),bodyMaterial);
- torso.position.y=1.35;
- torso.castShadow=true;
- body.add(torso);
+ // Torso and head
+ const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.31,.34,5,10),bodyMaterial);
+ torso.position.y=1.38; torso.castShadow=true; torso.receiveShadow=true; body.add(torso);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.205,12,10),skin);
+ head.scale.set(1,1.08,.92); head.position.set(0,2.02,-.015); head.castShadow=true; body.add(head);
 
- const head=new THREE.Mesh(new THREE.BoxGeometry(.38,.42,.38),skin);
- head.position.y=2;
- head.castShadow=true;
- body.add(head);
+ // Helmet shell, rim and front mount
+ const helmetShell=new THREE.Mesh(new THREE.SphereGeometry(.255,12,8,0,Math.PI*2,0,Math.PI*.58),helmet);
+ helmetShell.scale.set(1,1.05,1); helmetShell.position.y=2.23; helmetShell.castShadow=true; body.add(helmetShell);
+ const helmetRim=new THREE.Mesh(new THREE.BoxGeometry(.49,.055,.48),gunMat);
+ helmetRim.position.set(0,2.17,-.015); body.add(helmetRim);
+ const helmetMount=new THREE.Mesh(new THREE.BoxGeometry(.09,.1,.06),metalMat);
+ helmetMount.position.set(0,2.23,-.25); body.add(helmetMount);
 
- const hat=new THREE.Mesh(new THREE.BoxGeometry(.48,.2,.48),helmet);
- hat.position.y=2.28;
- body.add(hat);
+ // Tactical vest, straps and magazine pouches
+ const vest=new THREE.Mesh(new THREE.BoxGeometry(.72,.67,.43),armorMat);
+ vest.position.set(0,1.39,-.015); vest.castShadow=true; body.add(vest);
+ for(const x of [-.22,.22]){
+  const strap=new THREE.Mesh(new THREE.BoxGeometry(.085,.72,.46),webbingMat);
+  strap.position.set(x,1.43,-.025); strap.rotation.z=x<0?-.12:.12; body.add(strap);
+  const pouch=new THREE.Mesh(new THREE.BoxGeometry(.17,.23,.13),pouchMat);
+  pouch.position.set(x,1.25,-.255); pouch.castShadow=true; body.add(pouch);
+ }
+ const centerPouch=new THREE.Mesh(new THREE.BoxGeometry(.19,.22,.13),pouchMat);
+ centerPouch.position.set(0,1.17,-.25); body.add(centerPouch);
 
- const leftLeg=limb(body,.2,.75,.22,bodyMaterial,-.2,.95,0);
- const rightLeg=limb(body,.2,.75,.22,bodyMaterial,.2,.95,0);
- const leftArm=limb(body,.19,.72,.2,bodyMaterial,-.43,1.65,0);
- const rightArm=limb(body,.19,.72,.2,bodyMaterial,.43,1.65,0);
+ // Backpack and radio
+ const pack=new THREE.Mesh(new THREE.BoxGeometry(.48,.62,.22),pouchMat);
+ pack.position.set(0,1.42,.29); pack.castShadow=true; body.add(pack);
+ const radio=new THREE.Mesh(new THREE.BoxGeometry(.1,.34,.1),gunMat);
+ radio.position.set(-.27,1.55,.22); body.add(radio);
 
+ const leftLeg=limb(body,.24,.78,.25,bodyMaterial,-.2,.96,0);
+ const rightLeg=limb(body,.24,.78,.25,bodyMaterial,.2,.96,0);
+ const leftArm=limb(body,.22,.72,.23,bodyMaterial,-.43,1.66,0);
+ const rightArm=limb(body,.22,.72,.23,bodyMaterial,.43,1.66,0);
+
+ // Shoulder armor, knee pads and boots
+ for(const x of [-.45,.45]){
+  const pad=new THREE.Mesh(new THREE.SphereGeometry(.16,8,7),armorMat);
+  pad.position.set(x,1.63,0); pad.scale.set(1,.72,1); body.add(pad);
+ }
+ for(const x of [-.2,.2]){
+  const knee=new THREE.Mesh(new THREE.BoxGeometry(.25,.2,.12),armorMat);
+  knee.position.set(x,.66,-.13); body.add(knee);
+  const boot=new THREE.Mesh(new THREE.BoxGeometry(.27,.19,.42),bootMat);
+  boot.position.set(x,.12,-.07); boot.castShadow=true; body.add(boot);
+ }
+
+ // Detailed compact rifle
  const weapon=new THREE.Group();
- weapon.position.set(.35,1.37,-.2);
- body.add(weapon);
- const barrel=new THREE.Mesh(new THREE.BoxGeometry(.12,.13,.9),gunMat);
- barrel.position.z=-.38;
- weapon.add(barrel);
- const grip=new THREE.Mesh(new THREE.BoxGeometry(.1,.25,.12),gunMat);
- grip.position.set(0,-.16,-.1);
- weapon.add(grip);
+ weapon.position.set(.34,1.39,-.25); body.add(weapon);
+ const receiver=new THREE.Mesh(new THREE.BoxGeometry(.16,.17,.58),gunMat);
+ receiver.position.z=-.22; receiver.castShadow=true; weapon.add(receiver);
+ const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.72,8),metalMat);
+ barrel.rotation.x=Math.PI/2; barrel.position.set(0,.015,-.78); weapon.add(barrel);
+ const handguard=new THREE.Mesh(new THREE.BoxGeometry(.19,.16,.42),gunMat);
+ handguard.position.set(0,.015,-.58); weapon.add(handguard);
+ const stock=new THREE.Mesh(new THREE.BoxGeometry(.14,.2,.32),gunMat);
+ stock.position.set(0,-.015,.22); weapon.add(stock);
+ const grip=new THREE.Mesh(new THREE.BoxGeometry(.11,.24,.13),gunMat);
+ grip.position.set(0,-.17,-.12); weapon.add(grip);
+ const magazine=new THREE.Mesh(new THREE.BoxGeometry(.12,.28,.15),gunMat);
+ magazine.position.set(0,-.19,-.28); magazine.rotation.x=-.12; weapon.add(magazine);
+ const sight=new THREE.Mesh(new THREE.BoxGeometry(.09,.09,.16),metalMat);
+ sight.position.set(0,.13,-.32); weapon.add(sight);
 
  return {root,body,leftLeg,rightLeg,leftArm,rightArm,weapon,walk:0};
 }
