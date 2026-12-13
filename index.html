@@ -487,52 +487,39 @@ scene.add(player.root);
 // Procedural walking rig: animate the legs independently and keep the rifle-holding arms steady.
 
 function createProceduralRig(model) {
-  const rig = {
-    leftUpperLeg: null,
-    rightUpperLeg: null,
-    leftLowerLeg: null,
-    rightLowerLeg: null,
-    leftUpperArm: null,
-    rightUpperArm: null,
-    leftForearm: null,
-    rightForearm: null,
-    spine: null
-  };
-
-  const findBone = (names) => {
-    let found = null;
-    model.traverse((obj) => {
-      if (obj.isBone && names.includes(obj.name)) found = obj;
-    });
-    return found;
-  };
+  const rig = {};
 
   const boneNames = {
-    leftUpperLeg: ['Bip01_L_Thigh'],
-    rightUpperLeg: ['Bip01_R_Thigh'],
-    leftLowerLeg: ['Bip01_L_Calf'],
-    rightLowerLeg: ['Bip01_R_Calf'],
-    leftUpperArm: ['Bip01_L_UpperArm'],
-    rightUpperArm: ['Bip01_R_UpperArm'],
-    leftForearm: ['Bip01_L_Forearm'],
-    rightForearm: ['Bip01_R_Forearm'],
-    spine: ['Bip01_Spine']
+    leftClavicle: 'Bip01_L_Clavicle',
+    rightClavicle: 'Bip01_R_Clavicle',
+    leftUpperArm: 'Bip01_L_UpperArm',
+    rightUpperArm: 'Bip01_R_UpperArm',
+    leftForearm: 'Bip01_L_Forearm',
+    rightForearm: 'Bip01_R_Forearm',
+    leftHand: 'Bip01_L_Hand',
+    rightHand: 'Bip01_R_Hand',
+    leftUpperLeg: 'Bip01_L_Thigh',
+    rightUpperLeg: 'Bip01_R_Thigh',
+    leftLowerLeg: 'Bip01_L_Calf',
+    rightLowerLeg: 'Bip01_R_Calf'
   };
 
-  for (const key in boneNames) {
-    const bone = findBone(boneNames[key]);
-    if (bone) {
-      rig[key] = {
-        bone,
-        rest: bone.quaternion.clone()
-      };
-    }
-  }
+  model.traverse((obj) => {
+    if (!obj.isBone) return;
 
-  console.log('Adam skeleton:', rig);
+    for (const key in boneNames) {
+      if (obj.name === boneNames[key]) {
+        rig[key] = {
+          bone: obj,
+          rest: obj.quaternion.clone()
+        };
+      }
+    }
+  });
+
+  console.log('Adam weapon pose rig:', rig);
   return rig;
 }
-
 
 
 function animateRealSoldier(s, dt, amount) {
