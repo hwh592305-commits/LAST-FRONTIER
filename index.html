@@ -230,10 +230,11 @@ function makeSoldier(bodyMaterial=uniform){
 const player=makeSoldier();
 scene.add(player.root);
 
-// Load the realistic Adam soldier model from the repository
+// Load Adam's model using the exact GitHub Pages asset URL
 const soldierLoader=new GLTFLoader();
+document.getElementById('status').textContent='LOADING ADAM MODEL...';
 soldierLoader.load(
- 'Military_Male_01.glb',
+ 'https://hwh592305-commits.github.io/LAST-FRONTIER/Military_Male_01.glb?v=2',
  (gltf)=>{
   const model=gltf.scene;
   model.updateMatrixWorld(true);
@@ -268,15 +269,22 @@ soldierLoader.load(
   });
 
   // Keep the existing gameplay rig hidden so movement/controls remain intact
-  player.body.visible=false;
   player.root.add(model);
   player.realModel=model;
+  player.body.visible=false;
+  model.visible=true;
+  document.getElementById('status').textContent='ADAM MODEL LOADED';
   console.log('Military Male 01 loaded for Adam');
  },
- undefined,
+ (event)=>{
+  if(event.total>0){
+   const pct=Math.round(event.loaded/event.total*100);
+   document.getElementById('status').textContent='LOADING ADAM MODEL... '+pct+'%';
+  }
+ },
  (error)=>{
   console.error('Could not load Military_Male_01.glb:',error);
-  document.getElementById('status').textContent='SOLDIER MODEL LOAD FAILED';
+  document.getElementById('status').textContent='MODEL LOAD FAILED — CHECK GLB URL';
  }
 );
 
@@ -518,3 +526,4 @@ loop();
 </script>
 </body>
 </html>
+ 
