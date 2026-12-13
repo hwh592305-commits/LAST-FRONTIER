@@ -485,30 +485,54 @@ const player=makeSoldier();
 scene.add(player.root);
 
 // Procedural walking rig: animate the legs independently and keep the rifle-holding arms steady.
+
 function createProceduralRig(model) {
-  const rig = { leftUpperLeg: [], rightUpperLeg: [], leftLowerLeg: [], rightLowerLeg: [], leftArm: [], rightArm: [] };
+  const rig = {
+    leftUpperLeg: null,
+    rightUpperLeg: null,
+    leftLowerLeg: null,
+    rightLowerLeg: null,
+    leftUpperArm: null,
+    rightUpperArm: null,
+    leftForearm: null,
+    rightForearm: null,
+    spine: null
+  };
 
-  model.traverse((obj) => {
-    if (!obj.isBone) return;
-    const name = obj.name.toLowerCase().replace(/[\s.\-]+/g, '_');
-    const isLeft = /(^|_)(l|left)(_|$)/.test(name) || /(^|_)left/.test(name);
-    const isRight = /(^|_)(r|right)(_|$)/.test(name) || /(^|_)right/.test(name);
-    if (!isLeft && !isRight) return;
+  const findBone = (names) => {
+    let found = null;
+    model.traverse((obj) => {
+      if (obj.isBone && names.includes(obj.name)) found = obj;
+    });
+    return found;
+  };
 
-    const entry = { bone: obj, base: obj.rotation.clone() };
-    const side = isLeft ? 'left' : 'right';
-    if (/(thigh|upleg|upper_leg)/.test(name)) {
-      rig[side + 'UpperLeg'].push(entry);
-    } else if (/(calf|shin|lowerleg|lower_leg)/.test(name)) {
-      rig[side + 'LowerLeg'].push(entry);
-    } else if (/(upperarm|upper_arm|arm|forearm)/.test(name)) {
-      rig[side + 'Arm'].push(entry);
+  const boneNames = {
+    leftUpperLeg: ['Bip01_L_Thigh'],
+    rightUpperLeg: ['Bip01_R_Thigh'],
+    leftLowerLeg: ['Bip01_L_Calf'],
+    rightLowerLeg: ['Bip01_R_Calf'],
+    leftUpperArm: ['Bip01_L_UpperArm'],
+    rightUpperArm: ['Bip01_R_UpperArm'],
+    leftForearm: ['Bip01_L_Forearm'],
+    rightForearm: ['Bip01_R_Forearm'],
+    spine: ['Bip01_Spine']
+  };
+
+  for (const key in boneNames) {
+    const bone = findBone(boneNames[key]);
+    if (bone) {
+      rig[key] = {
+        bone,
+        rest: bone.quaternion.clone()
+      };
     }
-  });
+  }
 
-  console.log('Adam gait bones:', Object.fromEntries(Object.entries(rig).map(([k,v]) => [k, v.map(x => x.bone.name)])));
+  console.log('Adam skeleton:', rig);
   return rig;
 }
+
 
 function animateRealSoldier(s, dt, amount) {
   const rig = s.realRig;
