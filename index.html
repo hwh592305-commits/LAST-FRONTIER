@@ -484,31 +484,29 @@ function makeSoldier(bodyMaterial=uniform){
 const player=makeSoldier();
 scene.add(player.root);
 
-// Build a simple procedural walk rig from the GLB skeleton (Bip01 / similar rigs)
+// Procedural walking rig: animate the legs independently and keep the rifle-holding arms steady.
 function createProceduralRig(model) {
-  const rig = { leftLeg: [], rightLeg: [], leftArm: [], rightArm: [] };
+  const rig = { leftUpperLeg: [], rightUpperLeg: [], leftLowerLeg: [], rightLowerLeg: [], leftArm: [], rightArm: [] };
 
   model.traverse((obj) => {
     if (!obj.isBone) return;
-    const name = obj.name.toLowerCase().replace(/[\s.-]+/g, '_');
-    const isLeft = /(^|_)(l|left)(_|$)/.test(name);
-    const isRight = /(^|_)(r|right)(_|$)/.test(name);
+    const name = obj.name.toLowerCase().replace(/[\s.\-]+/g, '_');
+    const isLeft = /(^|_)(l|left)(_|$)/.test(name) || /(^|_)left/.test(name);
+    const isRight = /(^|_)(r|right)(_|$)/.test(name) || /(^|_)right/.test(name);
     if (!isLeft && !isRight) return;
 
     const entry = { bone: obj, base: obj.rotation.clone() };
-    if (/(thigh|upleg|upper_leg|calf|shin|lowerleg|lower_leg)/.test(name)) {
-      (isLeft ? rig.leftLeg : rig.rightLeg).push(entry);
+    const side = isLeft ? 'left' : 'right';
+    if (/(thigh|upleg|upper_leg)/.test(name)) {
+      rig[side + 'UpperLeg'].push(entry);
+    } else if (/(calf|shin|lowerleg|lower_leg)/.test(name)) {
+      rig[side + 'LowerLeg'].push(entry);
     } else if (/(upperarm|upper_arm|arm|forearm)/.test(name)) {
-      (isLeft ? rig.leftArm : rig.rightArm).push(entry);
+      rig[side + 'Arm'].push(entry);
     }
   });
 
-  console.log('Adam procedural bones:', {
-    leftLeg: rig.leftLeg.map(x => x.bone.name),
-    rightLeg: rig.rightLeg.map(x => x.bone.name),
-    leftArm: rig.leftArm.map(x => x.bone.name),
-    rightArm: rig.rightArm.map(x => x.bone.name)
-  });
+  console.log('Adam gait bones:', Object.fromEntries(Object.entries(rig).map(([k,v]) => [k, v.map(x => x.bone.name)])));
   return rig;
 }
 
@@ -516,21 +514,41 @@ function animateRealSoldier(s, dt, amount) {
   const rig = s.realRig;
   if (!rig) return;
 
-  if (amount > 0.05) {
-    s.walk += dt * (amount > 0.7 ? 10 : 7);
-    const swing = Math.sin(s.walk) * 0.48 * amount;
-    const armSwing = Math.sin(s.walk) * 0.28 * amount;
-    rig.leftLeg.forEach(x => { x.bone.rotation.x = x.base.x + swing; });
-    rig.rightLeg.forEach(x => { x.bone.rotation.x = x.base.x - swing; });
-    rig.leftArm.forEach(x => { x.bone.rotation.x = x.base.x - armSwing; });
-    rig.rightArm.forEach(x => { x.bone.rotation.x = x.base.x + armSwing; });
+  const moving = amount > 0.035;
+  if (moving) {
+    const running = amount > 0.72;
+    s.walk += dt * (running ? 10.5 : 7.0);
+    const phase = s.walk;
+    const stride = (running ? 0.48 : 0.34) * amount;
+    const left = Math.sin(phase) * stride;
+    const right = -left;
+
+    // Opposite leg swing: clear heel-to-toe gait rather than sliding.
+    rig.leftUpperLeg.forEach(x => { x.bone.rotation.x = x.base.x + left; });
+    rig.rightUpperLeg.forEach(x => { x.bone.rotation.x = x.base.x + right; });
+
+    // Bend each knee as its leg moves backward; keep the knees from locking straight.
+    const kneeBend = running ? 0.42 : 0.27;
+    const leftKnee = Math.max(0, -Math.sin(phase)) * kneeBend * amount;
+    const rightKnee = Math.max(0, Math.sin(phase)) * kneeBend * amount;
+    rig.leftLowerLeg.forEach(x => { x.bone.rotation.x = x.base.x + leftKnee; });
+    rig.rightLowerLeg.forEach(x => { x.bone.rotation.x = x.base.x + rightKnee; });
   } else {
-    const k = 1 - Math.exp(-8 * dt);
-    [rig.leftLeg, rig.rightLeg, rig.leftArm, rig.rightArm].forEach(group => {
-      group.forEach(x => {
-        x.bone.rotation.x += (x.base.x - x.bone.rotation.x) * k;
-      });
+    const k = 1 - Math.exp(-14 * dt);
+    ['leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg'].forEach(key => {
+      rig[key].forEach(x => { x.bone.rotation.x += (x.base.x - x.bone.rotation.x) * k; });
     });
+  }
+
+  // Arms remain in their original weapon-ready pose. Never swing both arms forward.
+  ['leftArm','rightArm'].forEach(key => {
+    rig[key].forEach(x => { x.bone.rotation.x = THREE.MathUtils.damp(x.bone.rotation.x, x.base.x, 16, dt); });
+  });
+
+  if (s.realModel) {
+    const baseY = s.modelBaseY ?? s.realModel.position.y;
+    const bob = moving ? Math.abs(Math.sin(s.walk * 2)) * (amount > 0.72 ? 0.045 : 0.025) * amount : 0;
+    s.realModel.position.y = THREE.MathUtils.damp(s.realModel.position.y, baseY + bob, 13, dt);
   }
 }
 
@@ -603,6 +621,7 @@ async function loadAdamModel() {
 
         player.root.add(model);
         player.realModel = model;
+        player.modelBaseY = model.position.y;
         player.realRig = createProceduralRig(model);
         player.body.visible = false;
         model.visible = true;
@@ -637,6 +656,8 @@ let ammo=30,reloading=false;
 let joyX=0,joyY=0;
 let vy=0,jumping=false;
 let moveAmount=0;
+const moveVelocity = new THREE.Vector3();
+const desiredMoveVelocity = new THREE.Vector3();
 const clock=new THREE.Clock();
 
 const joy=document.getElementById('joystick');
@@ -763,7 +784,7 @@ document.getElementById('aim').addEventListener('click',()=>{
  document.getElementById('aim').style.background=aiming?'#9a7628':'#202a20dd';
 });
 document.getElementById('jump').addEventListener('click',()=>{
- if(!jumping){vy=6;jumping=true}
+ if(!jumping && player.root.position.y <= 0.001){vy=6.2;jumping=true}
 });
 
 function updateMission(){
@@ -781,24 +802,42 @@ function update(dt){
   if(dustArray[i*3+1]>9) dustArray[i*3+1]=1;
  }
  dust.geometry.attributes.position.needsUpdate=true;
- moveAmount=Math.min(1,Math.hypot(joyX,joyY));
+ const inputLength = Math.min(1, Math.hypot(joyX, joyY));
+ desiredMoveVelocity.set(0, 0, 0);
 
- if(moveAmount>.05){
-  yaw=Math.atan2(joyX,-joyY);
-  const speed=aiming?2.5:moveAmount>.7?6:3.5;
-  const distance=speed*moveAmount*dt;
-  player.root.position.x+=Math.sin(yaw)*distance;
-  player.root.position.z-=Math.cos(yaw)*distance;
+ if (inputLength > 0.045) {
+  const desiredYaw = Math.atan2(joyX, -joyY);
+  // Turn into the movement direction smoothly rather than snapping instantly.
+  const yawDifference = Math.atan2(Math.sin(desiredYaw - yaw), Math.cos(desiredYaw - yaw));
+  yaw += yawDifference * (1 - Math.exp(-10.5 * dt));
+
+  const runInput = inputLength > 0.78;
+  const speed = aiming ? 2.0 : (runInput ? 5.4 : 2.65);
+  desiredMoveVelocity.set(
+   Math.sin(desiredYaw) * speed * inputLength,
+   0,
+   -Math.cos(desiredYaw) * speed * inputLength
+  );
  }
+
+ // Acceleration and braking make starts and stops feel weighted and less slippery.
+ const response = inputLength > 0.045 ? 12.5 : 17.0;
+ moveVelocity.lerp(desiredMoveVelocity, 1 - Math.exp(-response * dt));
+ player.root.position.x += moveVelocity.x * dt;
+ player.root.position.z += moveVelocity.z * dt;
+ moveAmount = Math.min(1, moveVelocity.length() / 5.4);
+
  player.root.position.x=THREE.MathUtils.clamp(player.root.position.x,-85,85);
  player.root.position.z=THREE.MathUtils.clamp(player.root.position.z,-85,85);
  player.root.rotation.y=yaw;
 
- if(jumping||player.root.position.y>0){
-  vy-=15*dt;
-  player.root.position.y+=vy*dt;
-  if(player.root.position.y<=0){
-   player.root.position.y=0;vy=0;jumping=false;
+ if(jumping || player.root.position.y > 0){
+  vy -= 16.5 * dt;
+  player.root.position.y += vy * dt;
+  if(player.root.position.y <= 0){
+   player.root.position.y = 0;
+   vy = 0;
+   jumping = false;
   }
  }
 
