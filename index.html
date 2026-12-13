@@ -142,42 +142,204 @@ const brown=mat(0x55402a),skin=mat(0xc99b73);
 const uniform=mat(0x46543a),helmet=mat(0x303a2a);
 const gunMat=mat(0x202326),enemyMat=mat(0x71352e);
 
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),green);
-ground.rotation.x=-Math.PI/2;
-ground.receiveShadow=true;
+// REALISTIC MILITARY FOREST ENVIRONMENT
+// Procedural ground texture
+const groundCanvas = document.createElement('canvas');
+groundCanvas.width = groundCanvas.height = 512;
+const gctx = groundCanvas.getContext('2d');
+gctx.fillStyle = '#4b5139';
+gctx.fillRect(0, 0, 512, 512);
+
+for (let i = 0; i < 18000; i++) {
+ const x = Math.random() * 512, y = Math.random() * 512;
+ const r = 1 + Math.random() * 5;
+ const colors = ['#343c2c','#596044','#6b6547','#292f25','#77704d','#414936'];
+ gctx.globalAlpha = 0.12 + Math.random() * 0.24;
+ gctx.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+ gctx.beginPath(); gctx.ellipse(x,y,r,r*(.4+Math.random()),Math.random()*3,0,Math.PI*2); gctx.fill();
+}
+gctx.globalAlpha = 1;
+const groundTexture = new THREE.CanvasTexture(groundCanvas);
+groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping;
+groundTexture.repeat.set(5,5);
+groundTexture.colorSpace = THREE.SRGBColorSpace;
+
+const forestGroundMat = new THREE.MeshStandardMaterial({
+ map: groundTexture, color: 0xffffff, roughness: 1
+});
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(220,220), forestGroundMat);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
 scene.add(ground);
 
-// Terrain details
-for(let i=0;i<180;i++){
- const x=(Math.random()-.5)*190;
- const z=(Math.random()-.5)*190;
- if(Math.abs(x)<10&&Math.abs(z)<10)continue;
- const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.15+Math.random()*.3,0),brown);
- rock.position.set(x,.12,z);
- rock.rotation.set(Math.random(),Math.random(),Math.random());
- scene.add(rock);
+// Shared forest materials and geometry
+const barkMat = new THREE.MeshStandardMaterial({color:0x493626,roughness:1});
+const barkLightMat = new THREE.MeshStandardMaterial({color:0x66503a,roughness:1});
+const leafMats = [
+ new THREE.MeshStandardMaterial({color:0x263b27,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x30482d,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x405638,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x536344,roughness:1})
+];
+const trunkGeo = new THREE.CylinderGeometry(.18,.34,1,9);
+const branchGeo = new THREE.CylinderGeometry(.055,.11,1,6);
+const crownGeo = new THREE.IcosahedronGeometry(1,1);
+const rockMat = new THREE.MeshStandardMaterial({color:0x57584d,roughness:1});
+const rockGeo = new THREE.DodecahedronGeometry(1,1);
+
+// Uneven-looking forest floor: low mounds, roots and scattered rocks
+for(let i=0;i<95;i++){
+ const x=(Math.random()-.5)*205, z=(Math.random()-.5)*205;
+ if(Math.abs(x)<12 && Math.abs(z)<12) continue;
+ const mound=new THREE.Mesh(new THREE.SphereGeometry(1,10,7),
+   new THREE.MeshStandardMaterial({color: i%2?0x55533b:0x484a35,roughness:1}));
+ mound.scale.set(2+Math.random()*5,.12+Math.random()*.22,2+Math.random()*4);
+ mound.position.set(x,-.04,z);
+ scene.add(mound);
+}
+for(let i=0;i<155;i++){
+ const x=(Math.random()-.5)*205, z=(Math.random()-.5)*205;
+ if(Math.abs(x)<9 && Math.abs(z)<9) continue;
+ const rock=new THREE.Mesh(rockGeo,rockMat);
+ const sc=.18+Math.random()*.85;
+ rock.scale.set(sc*(.8+Math.random()),sc*.55,sc*(.7+Math.random()));
+ rock.position.set(x,sc*.22,z);
+ rock.rotation.set(Math.random(),Math.random()*3,Math.random());
+ rock.castShadow=true; rock.receiveShadow=true; scene.add(rock);
 }
 
+// Natural broadleaf trees with tapered trunks, visible branches and irregular crowns
 function makeTree(x,z,s=1){
- const g=new THREE.Group();
- const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18*s,.25*s,2*s,7),brown);
- trunk.position.y=s;
- trunk.castShadow=true;
- g.add(trunk);
- for(let i=0;i<3;i++){
-  const leaf=new THREE.Mesh(new THREE.ConeGeometry((1.2-i*.18)*s,2*s,7),i%2?darkGreen:mat(0x315b30));
-  leaf.position.y=(2+i*.65)*s;
-  leaf.castShadow=true;
-  g.add(leaf);
+ const tree=new THREE.Group();
+ const trunk=new THREE.Mesh(trunkGeo,barkMat);
+ trunk.scale.set(s,s*5.1,s);
+ trunk.position.y=s*2.55;
+ trunk.castShadow=true; trunk.receiveShadow=true; tree.add(trunk);
+
+ // Exposed roots
+ for(let a=0;a<4;a++){
+  const ang=a*Math.PI/2+Math.random()*.35;
+  const root=new THREE.Mesh(new THREE.CylinderGeometry(.025*s,.13*s,1.05*s,6),barkLightMat);
+  root.position.set(Math.sin(ang)*.35*s,.12*s,Math.cos(ang)*.35*s);
+  root.rotation.z=Math.cos(ang)*.75;
+  root.rotation.x=Math.sin(ang)*.75;
+  tree.add(root);
  }
- g.position.set(x,0,z);
- scene.add(g);
+
+ // Main branches
+ for(let b=0;b<4;b++){
+  const ang=b*Math.PI/2+Math.random()*.5;
+  const branch=new THREE.Mesh(branchGeo,barkLightMat);
+  branch.scale.set(s,s*(1.5+Math.random()*.7),s);
+  branch.position.set(Math.sin(ang)*.48*s,3.35*s,Math.cos(ang)*.48*s);
+  branch.rotation.z=Math.sin(ang)*.72;
+  branch.rotation.x=Math.cos(ang)*.72;
+  tree.add(branch);
+ }
+
+ // Several overlapping foliage masses create a less geometric canopy
+ const count=5+Math.floor(Math.random()*3);
+ for(let k=0;k<count;k++){
+  const crown=new THREE.Mesh(crownGeo,leafMats[Math.floor(Math.random()*leafMats.length)]);
+  const spread=.85+Math.random()*.75;
+  crown.scale.set(spread*s,(.8+Math.random()*.55)*s,spread*s);
+  crown.position.set((Math.random()-.5)*1.8*s,(4.2+Math.random()*1.25)*s,(Math.random()-.5)*1.8*s);
+  crown.rotation.set(Math.random(),Math.random()*3,Math.random());
+  crown.castShadow=true; tree.add(crown);
+ }
+ tree.position.set(x,0,z);
+ tree.rotation.y=Math.random()*Math.PI*2;
+ scene.add(tree);
 }
-for(let i=0;i<110;i++){
- let x=(Math.random()-.5)*170,z=(Math.random()-.5)*170;
- if(Math.abs(x)<11&&Math.abs(z)<11)continue;
- makeTree(x,z,.7+Math.random()*.7);
+
+// Dense woodland, leaving the player's starting clearing open
+for(let i=0;i<105;i++){
+ let x=(Math.random()-.5)*195, z=(Math.random()-.5)*195;
+ if(Math.abs(x)<13 && Math.abs(z)<13) continue;
+ const scale=.72+Math.random()*1.25;
+ makeTree(x,z,scale);
 }
+
+// Low undergrowth and grass clumps
+const grassMats=[
+ new THREE.MeshStandardMaterial({color:0x465238,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x657047,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x343f2c,roughness:1})
+];
+for(let i=0;i<190;i++){
+ const x=(Math.random()-.5)*205,z=(Math.random()-.5)*205;
+ if(Math.abs(x)<10 && Math.abs(z)<10) continue;
+ const clump=new THREE.Group();
+ for(let j=0;j<3;j++){
+  const blade=new THREE.Mesh(new THREE.ConeGeometry(.09+Math.random()*.08,.45+Math.random()*.5,4),
+    grassMats[Math.floor(Math.random()*grassMats.length)]);
+  blade.position.set((Math.random()-.5)*.3,.2, (Math.random()-.5)*.3);
+  blade.rotation.z=(Math.random()-.5)*.65;
+  clump.add(blade);
+ }
+ clump.position.set(x,0,z); clump.rotation.y=Math.random()*6.28; scene.add(clump);
+}
+
+// Winding muddy military track made from short ground-hugging segments
+const trackMat=new THREE.MeshStandardMaterial({color:0x514432,roughness:1});
+const trackPoints=[
+ new THREE.Vector3(-105,.025,38),new THREE.Vector3(-70,.025,30),
+ new THREE.Vector3(-38,.025,17),new THREE.Vector3(-8,.025,21),
+ new THREE.Vector3(24,.025,8),new THREE.Vector3(58,.025,-5),
+ new THREE.Vector3(105,.025,-18)
+];
+for(let i=0;i<trackPoints.length-1;i++){
+ const a=trackPoints[i],b=trackPoints[i+1];
+ const dx=b.x-a.x,dz=b.z-a.z;
+ const length=Math.hypot(dx,dz);
+ const segment=new THREE.Mesh(new THREE.BoxGeometry(length, .035, 5.2),trackMat);
+ segment.position.set((a.x+b.x)/2,.015,(a.z+b.z)/2);
+ segment.rotation.y=-Math.atan2(dz,dx);
+ segment.receiveShadow=true; scene.add(segment);
+}
+
+// Military field position: sandbag walls, supply crates and camouflage tents
+const sandMat=new THREE.MeshStandardMaterial({color:0x777052,roughness:1});
+const crateMat=new THREE.MeshStandardMaterial({color:0x51432d,roughness:1});
+const tentMat=new THREE.MeshStandardMaterial({color:0x354333,roughness:1});
+function makeSandbagWall(x,z,rotation=0){
+ const wall=new THREE.Group();
+ for(let row=0;row<2;row++){
+  for(let n=0;n<5;n++){
+   const bag=new THREE.Mesh(new THREE.BoxGeometry(1.05,.38,.52),sandMat);
+   bag.position.set((n-2)*.94,.22+row*.36+(n%2)*.035,0);
+   bag.rotation.y=(n%2)*.035;
+   bag.castShadow=true; bag.receiveShadow=true; wall.add(bag);
+  }
+ }
+ wall.position.set(x,0,z); wall.rotation.y=rotation; scene.add(wall);
+}
+makeSandbagWall(-18,-12,.15);
+makeSandbagWall(19,-28,-.2);
+makeSandbagWall(31,24,Math.PI/2);
+
+function makeCrate(x,z){
+ const crate=new THREE.Mesh(new THREE.BoxGeometry(.9,.8,.85),crateMat);
+ crate.position.set(x,.4,z); crate.rotation.y=Math.random()*.5;
+ crate.castShadow=true; crate.receiveShadow=true; scene.add(crate);
+ const stripe=new THREE.Mesh(new THREE.BoxGeometry(.94,.09,.88),
+  new THREE.MeshStandardMaterial({color:0x88764d,roughness:1}));
+ stripe.position.set(x,.42,z); stripe.rotation.y=crate.rotation.y; scene.add(stripe);
+}
+makeCrate(-21,-15); makeCrate(-20,-16); makeCrate(22,-30); makeCrate(33,22);
+
+function makeTent(x,z,rotation=0){
+ const tent=new THREE.Group();
+ const fabric=new THREE.Mesh(new THREE.ConeGeometry(2.35,2.15,4),tentMat);
+ fabric.position.y=1.08; fabric.rotation.y=Math.PI/4;
+ fabric.castShadow=true; tent.add(fabric);
+ const opening=new THREE.Mesh(new THREE.PlaneGeometry(.8,1.05),
+  new THREE.MeshStandardMaterial({color:0x171d17,side:THREE.DoubleSide}));
+ opening.position.set(0,.55,1.08); tent.add(opening);
+ tent.position.set(x,0,z); tent.rotation.y=rotation; scene.add(tent);
+}
+makeTent(-25,19,.3);
+makeTent(27,34,-.5);
 
 // Articulated human soldier
 function limb(parent,w,h,d,material,x,y,z){
@@ -611,6 +773,5 @@ loop();
 </script>
 </body>
 </html>
- 
  
  
