@@ -854,7 +854,14 @@ function update(dt){
  // Acceleration and braking make starts and stops feel weighted and less slippery.
  const response = inputLength > 0.045 ? 12.5 : 17.0;
  moveVelocity.lerp(desiredMoveVelocity, 1 - Math.exp(-response * dt));
- player.root.position.x += moveVelocity.x * dt;
+player.root.position.x += moveVelocity.x * dt;
+ console.log(
+  'PLAYER ROOT:',
+  player.root.position.x.toFixed(2),
+  player.root.position.z.toFixed(2),
+  'MODEL:',
+  player.realModel ? player.realModel.position.toArray() : 'NOT LOADED'
+); 
  player.root.position.z += moveVelocity.z * dt;
  moveAmount = Math.min(1, moveVelocity.length() / 5.4);
 
