@@ -96,14 +96,26 @@ canvas{display:block}
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
   }
 }
 </script>
 
+<script>
+window.addEventListener('error', function (event) {
+  const box = document.getElementById('status');
+  if (box) box.textContent = 'GAME ERROR: ' + (event.message || 'تعذر تشغيل المشهد');
+});
+window.addEventListener('unhandledrejection', function (event) {
+  const box = document.getElementById('status');
+  if (box) box.textContent = 'LOAD ERROR: ' + String(event.reason || 'تعذر تحميل أحد الملفات');
+});
+</script>
+
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x9aada5);
