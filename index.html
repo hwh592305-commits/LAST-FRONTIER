@@ -96,8 +96,8 @@ canvas{display:block}
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
   }
 }
 </script>
@@ -234,7 +234,7 @@ scene.add(player.root);
 const soldierLoader=new GLTFLoader();
 document.getElementById('status').textContent='LOADING ADAM MODEL...';
 soldierLoader.load(
- 'https://hwh592305-commits.github.io/LAST-FRONTIER/Military_Male_01.glb?v=2',
+ 'https://hwh592305-commits.github.io/LAST-FRONTIER/Military_Male_01.glb?v=3',
  (gltf)=>{
   const model=gltf.scene;
   model.updateMatrixWorld(true);
@@ -526,4 +526,5 @@ loop();
 </script>
 </body>
 </html>
+ 
  
