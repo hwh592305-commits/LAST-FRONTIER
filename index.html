@@ -119,8 +119,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x9aada5);
-scene.fog=new THREE.Fog(0x9aada5,45,130);
+scene.background=new THREE.Color(0x87968a);
+scene.fog=new THREE.FogExp2(0x87968a,0.0085);
 
 const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,300);
 const renderer=new THREE.WebGLRenderer({antialias:true});
@@ -128,12 +128,19 @@ renderer.setSize(innerWidth,innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.12;
 document.body.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xe6edff,0x34402a,2));
-const sun=new THREE.DirectionalLight(0xffe5bd,2.2);
-sun.position.set(35,55,25);
+scene.add(new THREE.HemisphereLight(0xdce8e2,0x273323,1.45));
+const sun=new THREE.DirectionalLight(0xffedcf,2.0);
+sun.position.set(-28,48,22);
 sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-48; sun.shadow.camera.right=48;
+sun.shadow.camera.top=48; sun.shadow.camera.bottom=-48;
+sun.shadow.bias=-0.00025;
 scene.add(sun);
 
 const mat=(color)=>new THREE.MeshStandardMaterial({color});
@@ -159,13 +166,26 @@ for (let i = 0; i < 18000; i++) {
  gctx.beginPath(); gctx.ellipse(x,y,r,r*(.4+Math.random()),Math.random()*3,0,Math.PI*2); gctx.fill();
 }
 gctx.globalAlpha = 1;
+// Fine surface relief texture for soil and leaf litter
+const bumpCanvas=document.createElement('canvas');
+bumpCanvas.width=bumpCanvas.height=256;
+const bctx=bumpCanvas.getContext('2d');
+bctx.fillStyle='#777777'; bctx.fillRect(0,0,256,256);
+for(let i=0;i<12000;i++){
+ const v=70+Math.random()*120; bctx.fillStyle=`rgb(${v},${v},${v})`;
+ const x=Math.random()*256,y=Math.random()*256,r=.4+Math.random()*2;
+ bctx.fillRect(x,y,r,r);
+}
+const groundBump=new THREE.CanvasTexture(bumpCanvas);
+groundBump.wrapS=groundBump.wrapT=THREE.RepeatWrapping;
+groundBump.repeat.set(5,5);
 const groundTexture = new THREE.CanvasTexture(groundCanvas);
 groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping;
 groundTexture.repeat.set(5,5);
 groundTexture.colorSpace = THREE.SRGBColorSpace;
 
 const forestGroundMat = new THREE.MeshStandardMaterial({
- map: groundTexture, color: 0xffffff, roughness: 1
+ map: groundTexture, bumpMap:groundBump, bumpScale:0.11, color: 0xffffff, roughness: 1
 });
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(220,220), forestGroundMat);
 ground.rotation.x = -Math.PI/2;
@@ -173,7 +193,20 @@ ground.receiveShadow = true;
 scene.add(ground);
 
 // Shared forest materials and geometry
-const barkMat = new THREE.MeshStandardMaterial({color:0x493626,roughness:1});
+// Procedural bark grain texture shared by all tree trunks
+const barkCanvas=document.createElement('canvas');
+barkCanvas.width=128; barkCanvas.height=256;
+const barkCtx=barkCanvas.getContext('2d');
+barkCtx.fillStyle='#51402e'; barkCtx.fillRect(0,0,128,256);
+for(let i=0;i<650;i++){
+ barkCtx.strokeStyle=Math.random()>.5?'rgba(25,17,10,.32)':'rgba(151,119,78,.22)';
+ barkCtx.lineWidth=.5+Math.random()*2;
+ const x=Math.random()*128; barkCtx.beginPath(); barkCtx.moveTo(x,Math.random()*256);
+ barkCtx.lineTo(x+(Math.random()-.5)*7,Math.random()*256); barkCtx.stroke();
+}
+const barkTexture=new THREE.CanvasTexture(barkCanvas);
+barkTexture.wrapS=barkTexture.wrapT=THREE.RepeatWrapping; barkTexture.repeat.set(1,2);
+const barkMat = new THREE.MeshStandardMaterial({map:barkTexture,color:0xffffff,roughness:1});
 const barkLightMat = new THREE.MeshStandardMaterial({color:0x66503a,roughness:1});
 const leafMats = [
  new THREE.MeshStandardMaterial({color:0x263b27,roughness:1}),
@@ -183,7 +216,7 @@ const leafMats = [
 ];
 const trunkGeo = new THREE.CylinderGeometry(.18,.34,1,9);
 const branchGeo = new THREE.CylinderGeometry(.055,.11,1,6);
-const crownGeo = new THREE.IcosahedronGeometry(1,1);
+const crownGeo = new THREE.SphereGeometry(1,12,9);
 const rockMat = new THREE.MeshStandardMaterial({color:0x57584d,roughness:1});
 const rockGeo = new THREE.DodecahedronGeometry(1,1);
 
@@ -238,12 +271,12 @@ function makeTree(x,z,s=1){
  }
 
  // Several overlapping foliage masses create a less geometric canopy
- const count=5+Math.floor(Math.random()*3);
+ const count=7+Math.floor(Math.random()*5);
  for(let k=0;k<count;k++){
   const crown=new THREE.Mesh(crownGeo,leafMats[Math.floor(Math.random()*leafMats.length)]);
-  const spread=.85+Math.random()*.75;
-  crown.scale.set(spread*s,(.8+Math.random()*.55)*s,spread*s);
-  crown.position.set((Math.random()-.5)*1.8*s,(4.2+Math.random()*1.25)*s,(Math.random()-.5)*1.8*s);
+  const spread=.72+Math.random()*.9;
+  crown.scale.set(spread*s,(.62+Math.random()*.58)*s,spread*(.78+Math.random()*.35)*s);
+  crown.position.set((Math.random()-.5)*2.15*s,(4.0+Math.random()*1.65)*s,(Math.random()-.5)*2.15*s);
   crown.rotation.set(Math.random(),Math.random()*3,Math.random());
   crown.castShadow=true; tree.add(crown);
  }
@@ -253,10 +286,10 @@ function makeTree(x,z,s=1){
 }
 
 // Dense woodland, leaving the player's starting clearing open
-for(let i=0;i<105;i++){
+for(let i=0;i<125;i++){
  let x=(Math.random()-.5)*195, z=(Math.random()-.5)*195;
  if(Math.abs(x)<13 && Math.abs(z)<13) continue;
- const scale=.72+Math.random()*1.25;
+ const scale=.78+Math.random()*1.45;
  makeTree(x,z,scale);
 }
 
@@ -324,7 +357,7 @@ for(let i=0;i<58;i++){
 }
 
 // Very light dust motes visible in sunlit gaps; kept deliberately low-count for phones
-const dustCount=95;
+const dustCount=65;
 const dustPositions=new Float32Array(dustCount*3);
 for(let i=0;i<dustCount;i++){
  dustPositions[i*3]=(Math.random()-.5)*90;
@@ -334,7 +367,7 @@ for(let i=0;i<dustCount;i++){
 const dustGeometry=new THREE.BufferGeometry();
 dustGeometry.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));
 const dust=new THREE.Points(dustGeometry,new THREE.PointsMaterial({
- color:0xd7d0a5,size:.075,transparent:true,opacity:.32,depthWrite:false
+ color:0xd7d0a5,size:.055,transparent:true,opacity:.2,depthWrite:false
 }));
 scene.add(dust);
 
