@@ -521,7 +521,7 @@ function createProceduralRig(model) {
   return rig;
 }
 
-
+ 
 function animateRealSoldier(s, dt, amount) {
   const rig = s.realRig;
   if (!rig) return;
@@ -535,37 +535,48 @@ function animateRealSoldier(s, dt, amount) {
   }
 
   const phase = s.walk;
-  const stride = running ? 0.28 : 0.16;
+  const stride = running ? 0.20 : 0.10;
   const swing = moving ? Math.sin(phase) * stride * speed : 0;
 
-  function applyBone(entry, x, y = 0, z = 0) {
+  function pose(key, x = 0, y = 0, z = 0) {
+    const entry = rig[key];
     if (!entry) return;
 
     const offset = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler(x, y, z, 'XYZ')
+      new THREE.Euler(
+        THREE.MathUtils.degToRad(x),
+        THREE.MathUtils.degToRad(y),
+        THREE.MathUtils.degToRad(z),
+        'XYZ'
+      )
     );
 
     entry.bone.quaternion.copy(entry.rest).multiply(offset);
   }
 
-  // حركة الفخذين مع الحفاظ على الوضعية الأصلية
-  applyBone(rig.leftUpperLeg, swing);
-  applyBone(rig.rightUpperLeg, -swing);
+  // حركة الساقين
+  pose('leftUpperLeg', THREE.MathUtils.radToDeg(swing));
+  pose('rightUpperLeg', -THREE.MathUtils.radToDeg(swing));
 
-  // ثني الركبتين أثناء رجوع القدم
-  const leftKnee = moving ? Math.max(0, -Math.sin(phase)) * 0.25 * speed : 0;
-  const rightKnee = moving ? Math.max(0, Math.sin(phase)) * 0.25 * speed : 0;
+  const kneeL = moving ? Math.max(0, -Math.sin(phase)) * 12 * speed : 0;
+  const kneeR = moving ? Math.max(0, Math.sin(phase)) * 12 * speed : 0;
 
-  applyBone(rig.leftLowerLeg, leftKnee);
-  applyBone(rig.rightLowerLeg, rightKnee);
+  pose('leftLowerLeg', kneeL);
+  pose('rightLowerLeg', kneeR);
 
-  // تثبيت الذراعين مؤقتاً على وضعية النموذج الأصلية
-  applyBone(rig.leftUpperArm, 0);
-  applyBone(rig.rightUpperArm, 0);
-  applyBone(rig.leftForearm, 0);
-  applyBone(rig.rightForearm, 0);
+  // وضعية حمل البندقية بكلتا اليدين - وضعية اختبار أولية
+  pose('leftClavicle', 0, 0, -12);
+  pose('rightClavicle', 0, 0, 12);
 
-  // منع اهتزاز النموذج عمودياً
+  pose('leftUpperArm', -35, 0, -35);
+  pose('rightUpperArm', 35, 0, 35);
+
+  pose('leftForearm', 0, 0, -65);
+  pose('rightForearm', 0, 0, -65);
+
+  pose('leftHand', 0, 0, 0);
+  pose('rightHand', 0, 0, 0);
+
   if (s.realModel) {
     s.realModel.position.y = s.modelBaseY;
   }
