@@ -824,60 +824,150 @@ function updateMission(){
  left===0?'MISSION COMPLETE — AREA SECURED':'ENEMIES REMAINING: '+left;
 }
 
-function update(dt){
- // Slow drifting dust adds atmosphere without heavy post-processing
- const dustArray=dust.geometry.attributes.position.array;
- for(let i=0;i<dustCount;i++){
-  dustArray[i*3+1]+=dt*.12;
-  dustArray[i*3]+=Math.sin(clock.elapsedTime*.35+i)*dt*.025;
-  if(dustArray[i*3+1]>9) dustArray[i*3+1]=1;
- }
- dust.geometry.attributes.position.needsUpdate=true;
- const inputLength = Math.min(1, Math.hypot(joyX, joyY));
- desiredMoveVelocity.set(0, 0, 0);
 
- if (inputLength > 0.045) {
-  const desiredYaw = Math.atan2(joyX, -joyY);
-  // Turn into the movement direction smoothly rather than snapping instantly.
-  const yawDifference = Math.atan2(Math.sin(desiredYaw - yaw), Math.cos(desiredYaw - yaw));
-  yaw += yawDifference * (1 - Math.exp(-10.5 * dt));
+function update(dt) {
+  // Dust atmosphere
+  const dustArray = dust.geometry.attributes.position.array;
 
-  const runInput = inputLength > 0.78;
-  const speed = aiming ? 2.0 : (runInput ? 5.4 : 2.65);
-  desiredMoveVelocity.set(
-   Math.sin(desiredYaw) * speed * inputLength,
-   0,
-   -Math.cos(desiredYaw) * speed * inputLength
-  );
- }
+  for (let i = 0; i < dustCount; i++) {
+    dustArray[i * 3 + 1] += dt * 0.12;
+    dustArray[i * 3] += Math.sin(clock.elapsedTime * 0.35 + i) * dt * 0.025;
 
- // Acceleration and braking make starts and stops feel weighted and less slippery.
- const response = inputLength > 0.045 ? 12.5 : 17.0;
- moveVelocity.lerp(desiredMoveVelocity, 1 - Math.exp(-response * dt));
-player.root.position.x += moveVelocity.x * dt;
- console.log(
-  'PLAYER ROOT:',
-  player.root.position.x.toFixed(2),
-  player.root.position.z.toFixed(2),
-  'MODEL:',
-  player.realModel ? player.realModel.position.toArray() : 'NOT LOADED'
-); 
- player.root.position.z += moveVelocity.z * dt;
- moveAmount = Math.min(1, moveVelocity.length() / 5.4);
-
- player.root.position.x=THREE.MathUtils.clamp(player.root.position.x,-85,85);
- player.root.position.z=THREE.MathUtils.clamp(player.root.position.z,-85,85);
- player.root.rotation.y=yaw;
-
- if(jumping || player.root.position.y > 0){
-  vy -= 16.5 * dt;
-  player.root.position.y += vy * dt;
-  if(player.root.position.y <= 0){
-   player.root.position.y = 0;
-   vy = 0;
-   jumping = false;
+    if (dustArray[i * 3 + 1] > 9) {
+      dustArray[i * 3 + 1] = 1;
+    }
   }
- }
+
+  dust.geometry.attributes.position.needsUpdate = true;
+
+  // Player movement
+  const inputLength = Math.min(1, Math.hypot(joyX, joyY));
+
+  desiredMoveVelocity.set(0, 0, 0);
+
+  if (inputLength > 0.045) {
+    const desiredYaw = Math.atan2(joyX, -joyY);
+
+    const yawDifference = Math.atan2(
+      Math.sin(desiredYaw - yaw),
+      Math.cos(desiredYaw - yaw)
+    );
+
+    yaw += yawDifference * (1 - Math.exp(-10.5 * dt));
+
+    const runInput = inputLength > 0.78;
+    const speed = aiming ? 2.0 : (runInput ? 5.4 : 2.65);
+
+    desiredMoveVelocity.set(
+      Math.sin(desiredYaw) * speed * inputLength,
+      0,
+      -Math.cos(desiredYaw) * speed * inputLength
+    );
+  }
+
+  const response = inputLength > 0.045 ? 12.5 : 17.0;
+
+  moveVelocity.lerp(
+    desiredMoveVelocity,
+    1 - Math.exp(-response * dt)
+  );
+
+  player.root.position.x += moveVelocity.x * dt;
+  player.root.position.z += moveVelocity.z * dt;
+
+  moveAmount = Math.min(1, moveVelocity.length() / 5.4);
+
+  player.root.position.x = THREE.MathUtils.clamp(
+    player.root.position.x, -85, 85
+  );
+
+  player.root.position.z = THREE.MathUtils.clamp(
+    player.root.position.z, -85, 85
+  );
+
+  player.root.rotation.y = yaw;
+
+  // Jump
+  if (jumping || player.root.position.y > 0) {
+    vy -= 16.5 * dt;
+    player.root.position.y += vy * dt;
+
+    if (player.root.position.y <= 0) {
+      player.root.position.y = 0;
+      vy = 0;
+      jumping = false;
+    }
+  }
+
+  // Animate player
+  animateSoldier(player, dt, moveAmount);
+
+  // Visible diagnostics
+  statusBox.textContent =
+    'ROOT X: ' + player.root.position.x.toFixed(2) +
+    ' | ROOT Z: ' + player.root.position.z.toFixed(2) +
+    ' | MODEL: ' +
+    (player.realModel ? 'LOADED' : 'MISSING');
+
+  // Enemy AI
+  enemies.forEach(e => {
+    if (!e.alive) return;
+
+    const dx = player.root.position.x - e.root.position.x;
+    const dz = player.root.position.z - e.root.position.z;
+    const d = Math.hypot(dx, dz);
+
+    let moving = false;
+
+    if (d > 5 && d < 35) {
+      e.root.position.x += dx / d * dt * 0.8;
+      e.root.position.z += dz / d * dt * 0.8;
+      e.root.rotation.y = Math.atan2(dx, -dz);
+      moving = true;
+    }
+
+    animateSoldier(e, dt, moving ? 0.4 : 0);
+  });
+
+  // Camera
+  const forward = new THREE.Vector3(
+    Math.sin(yaw), 0, -Math.cos(yaw)
+  );
+
+  if (firstPerson) {
+    camera.position.set(
+      player.root.position.x,
+      player.root.position.y + 1.8,
+      player.root.position.z
+    );
+
+    camera.lookAt(
+      player.root.position.clone()
+        .add(forward.multiplyScalar(20))
+        .add(new THREE.Vector3(0, 1.5, 0))
+    );
+  } else {
+    const offset = new THREE.Vector3(
+      -Math.sin(yaw) * 9.2,
+      4.1,
+      Math.cos(yaw) * 9.2
+    );
+
+    const target = player.root.position.clone().add(offset);
+
+    camera.position.lerp(
+      target,
+      1 - Math.exp(-3.8 * dt)
+    );
+
+    camera.lookAt(
+      player.root.position.x,
+      player.root.position.y + 1.05,
+      player.root.position.z
+    );
+  }
+}
+
 
  animateSoldier(player,dt,moveAmount);
 
