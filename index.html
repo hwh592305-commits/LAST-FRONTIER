@@ -231,6 +231,56 @@ function makeSoldier(bodyMaterial=uniform){
 const player=makeSoldier();
 scene.add(player.root);
 
+// Build a simple procedural walk rig from the GLB skeleton (Bip01 / similar rigs)
+function createProceduralRig(model) {
+  const rig = { leftLeg: [], rightLeg: [], leftArm: [], rightArm: [] };
+
+  model.traverse((obj) => {
+    if (!obj.isBone) return;
+    const name = obj.name.toLowerCase().replace(/[\s.-]+/g, '_');
+    const isLeft = /(^|_)(l|left)(_|$)/.test(name);
+    const isRight = /(^|_)(r|right)(_|$)/.test(name);
+    if (!isLeft && !isRight) return;
+
+    const entry = { bone: obj, base: obj.rotation.clone() };
+    if (/(thigh|upleg|upper_leg|calf|shin|lowerleg|lower_leg)/.test(name)) {
+      (isLeft ? rig.leftLeg : rig.rightLeg).push(entry);
+    } else if (/(upperarm|upper_arm|arm|forearm)/.test(name)) {
+      (isLeft ? rig.leftArm : rig.rightArm).push(entry);
+    }
+  });
+
+  console.log('Adam procedural bones:', {
+    leftLeg: rig.leftLeg.map(x => x.bone.name),
+    rightLeg: rig.rightLeg.map(x => x.bone.name),
+    leftArm: rig.leftArm.map(x => x.bone.name),
+    rightArm: rig.rightArm.map(x => x.bone.name)
+  });
+  return rig;
+}
+
+function animateRealSoldier(s, dt, amount) {
+  const rig = s.realRig;
+  if (!rig) return;
+
+  if (amount > 0.05) {
+    s.walk += dt * (amount > 0.7 ? 10 : 7);
+    const swing = Math.sin(s.walk) * 0.48 * amount;
+    const armSwing = Math.sin(s.walk) * 0.28 * amount;
+    rig.leftLeg.forEach(x => { x.bone.rotation.x = x.base.x + swing; });
+    rig.rightLeg.forEach(x => { x.bone.rotation.x = x.base.x - swing; });
+    rig.leftArm.forEach(x => { x.bone.rotation.x = x.base.x - armSwing; });
+    rig.rightArm.forEach(x => { x.bone.rotation.x = x.base.x + armSwing; });
+  } else {
+    const k = 1 - Math.exp(-8 * dt);
+    [rig.leftLeg, rig.rightLeg, rig.leftArm, rig.rightArm].forEach(group => {
+      group.forEach(x => {
+        x.bone.rotation.x += (x.base.x - x.bone.rotation.x) * k;
+      });
+    });
+  }
+}
+
 // Load Adam's model and show the exact network/parse error if it fails
 const soldierLoader = new GLTFLoader();
 soldierLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -300,6 +350,7 @@ async function loadAdamModel() {
 
         player.root.add(model);
         player.realModel = model;
+        player.realRig = createProceduralRig(model);
         player.body.visible = false;
         model.visible = true;
         statusBox.textContent = 'ADAM MODEL LOADED';
@@ -370,6 +421,10 @@ joy.addEventListener('pointerup',stopJoy);
 joy.addEventListener('pointercancel',stopJoy);
 
 function animateSoldier(s,dt,amount){
+ if(s.realModel){
+  animateRealSoldier(s,dt,amount);
+  return;
+ }
  if(amount>.05){
   s.walk+=dt*(amount>0.7?13:8);
   const swing=Math.sin(s.walk)*.65*amount;
