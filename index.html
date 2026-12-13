@@ -116,6 +116,7 @@ window.addEventListener('unhandledrejection', function (event) {
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x9aada5);
@@ -232,6 +233,7 @@ scene.add(player.root);
 
 // Load Adam's model and show the exact network/parse error if it fails
 const soldierLoader = new GLTFLoader();
+soldierLoader.setMeshoptDecoder(MeshoptDecoder);
 const statusBox = document.getElementById('status');
 const soldierURL = 'https://hwh592305-commits.github.io/LAST-FRONTIER/Military_Male_01.glb?v=4';
 
