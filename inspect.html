@@ -4,34 +4,49 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LAST FRONTIER - Adam Inspector</title>
+<title>Adam Inspector</title>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
 <style>
-body{background:#101820;color:#eee;font-family:Arial;padding:18px}
+body{background:#101820;color:white;font-family:Arial;padding:15px}
 h2{color:#65d6a6}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#202d38;padding:14px;border-radius:8px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#202d38;padding:12px}
 </style>
 </head>
 <body>
 <h2>ADAM MODEL INSPECTOR</h2>
-<p id="status">Loading Adam model...</p>
-<pre id="result">Please wait...</pre>
+<p id="status">Starting inspection...</p>
+<pre id="result">Waiting...</pre>
 
 <script type="module">
-import {GLTFLoader} from
-'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
-import {MeshoptDecoder} from
-'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/meshopt_decoder.module.js';
-
 const status=document.getElementById('status');
 const result=document.getElementById('result');
 
 async function inspect(){
 try{
-const url='./Military_Male_01.glb';
-const response=await fetch(url);
-if(!response.ok) throw new Error('HTTP '+response.status);
+status.textContent='Loading Three.js...';
+
+const THREE=await import('three');
+const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+const {MeshoptDecoder}=await import('three/addons/libs/meshopt_decoder.module.js');
+
+status.textContent='Downloading Adam model...';
+
+const response=await fetch('./Military_Male_01.glb');
+if(!response.ok) throw new Error('Model HTTP error: '+response.status);
 
 const buffer=await response.arrayBuffer();
+
+status.textContent='Reading model...';
+
 const loader=new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 
@@ -40,20 +55,20 @@ loader.parse(buffer,'',resolve,reject);
 });
 
 const lines=[];
-lines.push('MODEL: Military_Male_01.glb');
-lines.push('SIZE: '+buffer.byteLength+' bytes');
-lines.push('ANIMATION CLIPS: '+gltf.animations.length);
+lines.push('MODEL SIZE: '+buffer.byteLength+' bytes');
+lines.push('ANIMATION COUNT: '+gltf.animations.length);
 
 gltf.animations.forEach((clip,i)=>{
-lines.push('\nCLIP '+i+': '+clip.name);
+lines.push('\nANIMATION '+i+': '+clip.name);
 lines.push('DURATION: '+clip.duration);
-clip.tracks.forEach(track=>lines.push('  '+track.name));
+clip.tracks.forEach(track=>lines.push(track.name));
 });
 
 lines.push('\nSKELETON BONES:');
+
 gltf.scene.traverse(obj=>{
 if(obj.isSkinnedMesh && obj.skeleton){
-lines.push('\nSKIN: '+obj.name);
+lines.push('\nMESH: '+obj.name);
 obj.skeleton.bones.forEach((bone,i)=>{
 lines.push(i+': '+bone.name+' | parent: '+(bone.parent?.name||'none'));
 });
@@ -62,12 +77,15 @@ lines.push(i+': '+bone.name+' | parent: '+(bone.parent?.name||'none'));
 
 result.textContent=lines.join('\n');
 status.textContent='INSPECTION COMPLETE';
+
 }catch(error){
 status.textContent='INSPECTION FAILED';
-result.textContent=error.stack||error.message;
+result.textContent=error.stack||String(error);
 }
 }
+
 inspect();
 </script>
 </body>
 </html>
+ 
