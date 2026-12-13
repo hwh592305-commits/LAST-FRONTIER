@@ -23,8 +23,60 @@ canvas{display:block}
 #aim{right:195px;bottom:32px}
 #status{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;text-shadow:0 2px 4px black}
 #rotate{display:none;position:fixed;inset:0;background:#101810;z-index:10;align-items:center;justify-content:center;text-align:center;font-size:22px}
+
+ 
+/* مركز التصويب */
+#crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  z-index: 1000;
+  pointer-events: none;
+}
+
+#crosshair::before,
+#crosshair::after {
+  content: "";
+  position: absolute;
+  background: #ffffff;
+  box-shadow: 0 0 3px #000;
+}
+
+#crosshair::before {
+  width: 2px;
+  height: 24px;
+  left: 11px;
+  top: 0;
+}
+
+#crosshair::after {
+  width: 24px;
+  height: 2px;
+  left: 0;
+  top: 11px;
+}
+
+#crosshair .dot {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: #ff3333;
+  border-radius: 50%;
+  left: 10px;
+  top: 10px;
+}
+
 </style>
 </head>
+
+ 
+<div id="crosshair">
+  <span class="dot"></span>
+</div>
+
 <body>
 <div id="rotate">يرجى تدوير الهاتف إلى الوضع الأفقي</div>
 <div id="hud">
