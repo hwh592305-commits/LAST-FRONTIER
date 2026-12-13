@@ -589,16 +589,6 @@ async function loadAdamModel() {
 
 loadAdamModel();
 
-const squad=[];
-for(let i=0;i<3;i++){
- const s=makeSoldier(mat(0x59634a));
- // Start allies in a wider formation behind Adam.
- const side = i - 1;
- s.root.position.set(side * 3.2, 0, 5.5 + (i % 2) * 1.2);
- scene.add(s.root);
- squad.push(s);
-}
-
 const enemies=[];
 for(let i=0;i<9;i++){
  const e=makeSoldier(enemyMat);
@@ -780,25 +770,6 @@ function update(dt){
  }
 
  animateSoldier(player,dt,moveAmount);
-
- squad.forEach((s,i)=>{
-  const side = i - 1;
-  const back = 5.2 + (i % 2) * 1.1;
-  const tx = player.root.position.x - Math.sin(yaw) * back + Math.cos(yaw) * side * 3.2;
-  const tz = player.root.position.z + Math.cos(yaw) * back + Math.sin(yaw) * side * 3.2;
-  const dx=tx-s.root.position.x,dz=tz-s.root.position.z;
-  const dist=Math.hypot(dx,dz);
-  const moving=dist>.35;
-  if(moving){
-   const follow = Math.min(1, dt * 3.4);
-   s.root.position.x += dx * follow;
-   s.root.position.z += dz * follow;
-   s.root.rotation.y=Math.atan2(dx,-dz);
-  } else {
-   s.root.rotation.y = yaw;
-  }
-  animateSoldier(s,dt,moving?.55:0);
- });
 
  enemies.forEach(e=>{
   if(!e.alive)return;
