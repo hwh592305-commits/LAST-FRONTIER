@@ -280,6 +280,64 @@ for(let i=0;i<190;i++){
  clump.position.set(x,0,z); clump.rotation.y=Math.random()*6.28; scene.add(clump);
 }
 
+// Forest details: fallen timber, fern patches and subtle floating woodland dust
+const logMat = new THREE.MeshStandardMaterial({color:0x49382a, roughness:1});
+const cutWoodMat = new THREE.MeshStandardMaterial({color:0x786044, roughness:1});
+const logGeo = new THREE.CylinderGeometry(.22,.28,1,8);
+const cutGeo = new THREE.CylinderGeometry(.225,.225,.035,8);
+for(let i=0;i<24;i++){
+ const x=(Math.random()-.5)*190, z=(Math.random()-.5)*190;
+ if(Math.abs(x)<15 && Math.abs(z)<15) continue;
+ const length=2.5+Math.random()*3.5;
+ const log=new THREE.Group();
+ const trunkLog=new THREE.Mesh(logGeo,logMat);
+ trunkLog.rotation.z=Math.PI/2;
+ trunkLog.scale.set(1,length,1);
+ trunkLog.position.y=.28;
+ trunkLog.castShadow=true; trunkLog.receiveShadow=true; log.add(trunkLog);
+ const end=new THREE.Mesh(cutGeo,cutWoodMat);
+ end.rotation.z=Math.PI/2; end.position.set(length/2,.28,0); log.add(end);
+ log.position.set(x,0,z); log.rotation.y=Math.random()*Math.PI;
+ scene.add(log);
+}
+
+const fernMats=[
+ new THREE.MeshStandardMaterial({color:0x354b2d,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x52653a,roughness:1})
+];
+const fernStemGeo=new THREE.ConeGeometry(.075,1.15,5);
+for(let i=0;i<58;i++){
+ const x=(Math.random()-.5)*195,z=(Math.random()-.5)*195;
+ if(Math.abs(x)<11 && Math.abs(z)<11) continue;
+ const fern=new THREE.Group();
+ const fm=fernMats[Math.floor(Math.random()*fernMats.length)];
+ for(let f=0;f<6;f++){
+  const frond=new THREE.Mesh(fernStemGeo,fm);
+  const a=f*Math.PI/3;
+  frond.position.set(Math.sin(a)*.34,.43,Math.cos(a)*.34);
+  frond.rotation.z=Math.cos(a)*.72;
+  frond.rotation.x=Math.sin(a)*.72;
+  fern.add(frond);
+ }
+ fern.position.set(x,0,z); fern.rotation.y=Math.random()*Math.PI*2;
+ scene.add(fern);
+}
+
+// Very light dust motes visible in sunlit gaps; kept deliberately low-count for phones
+const dustCount=95;
+const dustPositions=new Float32Array(dustCount*3);
+for(let i=0;i<dustCount;i++){
+ dustPositions[i*3]=(Math.random()-.5)*90;
+ dustPositions[i*3+1]=1+Math.random()*8;
+ dustPositions[i*3+2]=(Math.random()-.5)*90;
+}
+const dustGeometry=new THREE.BufferGeometry();
+dustGeometry.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));
+const dust=new THREE.Points(dustGeometry,new THREE.PointsMaterial({
+ color:0xd7d0a5,size:.075,transparent:true,opacity:.32,depthWrite:false
+}));
+scene.add(dust);
+
 // Winding muddy military track made from short ground-hugging segments
 const trackMat=new THREE.MeshStandardMaterial({color:0x514432,roughness:1});
 const trackPoints=[
@@ -689,6 +747,14 @@ function updateMission(){
 }
 
 function update(dt){
+ // Slow drifting dust adds atmosphere without heavy post-processing
+ const dustArray=dust.geometry.attributes.position.array;
+ for(let i=0;i<dustCount;i++){
+  dustArray[i*3+1]+=dt*.12;
+  dustArray[i*3]+=Math.sin(clock.elapsedTime*.35+i)*dt*.025;
+  if(dustArray[i*3+1]>9) dustArray[i*3+1]=1;
+ }
+ dust.geometry.attributes.position.needsUpdate=true;
  moveAmount=Math.min(1,Math.hypot(joyX,joyY));
 
  if(moveAmount>.05){
@@ -773,5 +839,6 @@ loop();
 </script>
 </body>
 </html>
+ 
  
  
