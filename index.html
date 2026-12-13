@@ -1,10 +1,98 @@
-
 <!DOCTYPE html>
 <html lang="ar">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Adam Bone Pose Inspector</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>LAST FRONTIER</title>
+<style>
+*{box-sizing:border-box;touch-action:none}
+body{margin:0;overflow:hidden;background:#18251b;font-family:Arial;color:white}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+#top{position:absolute;top:12px;left:15px;right:15px;display:flex;justify-content:space-between;text-shadow:0 2px 4px black}
+#title{font-size:20px;letter-spacing:2px;color:#e9c46a;font-weight:bold}
+#mission{font-size:12px;margin-top:5px}
+#health{background:#222d;padding:10px;border-radius:9px;font-weight:bold;font-size:13px}
+#joystick{position:absolute;left:25px;bottom:25px;width:125px;height:125px;border:2px solid #ffffff66;background:#ffffff20;border-radius:50%;pointer-events:auto}
+#stick{position:absolute;left:34px;top:34px;width:52px;height:52px;background:#ffffff99;border:2px solid white;border-radius:50%}
+.btn{position:absolute;width:62px;height:62px;border:1px solid #ffffff99;border-radius:50%;background:#202a20dd;color:white;font-weight:bold;font-size:12px;pointer-events:auto}
+#fire{right:25px;bottom:30px;width:76px;height:76px;background:#a3332bdd}
+#reload{right:110px;bottom:32px}
+#jump{right:110px;bottom:110px}
+#camera{right:25px;bottom:125px}
+#aim{right:195px;bottom:32px}
+#status{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;text-shadow:0 2px 4px black}
+#rotate{display:none;position:fixed;inset:0;background:#101810;z-index:10;align-items:center;justify-content:center;text-align:center;font-size:22px}
+
+ 
+/* مركز التصويب */
+#crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  z-index: 1000;
+  pointer-events: none;
+}
+
+#crosshair::before,
+#crosshair::after {
+  content: "";
+  position: absolute;
+  background: #ffffff;
+  box-shadow: 0 0 3px #000;
+}
+
+#crosshair::before {
+  width: 2px;
+  height: 24px;
+  left: 11px;
+  top: 0;
+}
+
+#crosshair::after {
+  width: 24px;
+  height: 2px;
+  left: 0;
+  top: 11px;
+}
+
+#crosshair .dot {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: #ff3333;
+  border-radius: 50%;
+  left: 10px;
+  top: 10px;
+}
+
+</style>
+</head>
+
+<body>
+
+ <div id="crosshair">
+  <span class="dot"></span>
+ </div> 
+ 
+<div id="rotate">يرجى تدوير الهاتف إلى الوضع الأفقي</div>
+<div id="hud">
+ <div id="top">
+  <div><div id="title">LAST FRONTIER</div><div id="mission">MISSION 01 — THE BEGINNING</div></div>
+  <div id="health">HEALTH: <span id="hp">100</span> | AMMO: <span id="ammo">30</span></div>
+ </div>
+ <div id="joystick"><div id="stick"></div></div>
+ <button class="btn" id="fire">FIRE</button>
+ <button class="btn" id="reload">RELOAD</button>
+ <button class="btn" id="jump">JUMP</button>
+ <button class="btn" id="camera">FPS / TPS</button>
+ <button class="btn" id="aim">AIM</button>
+ <div id="status">OBJECTIVE: ELIMINATE ENEMIES</div>
+</div>
+
 <script type="importmap">
 {
   "imports": {
@@ -13,121 +101,804 @@
   }
 }
 </script>
-<style>
-body{background:#101820;color:#eee;font-family:Arial;padding:15px}
-h2{color:#65d6a6}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#202d38;padding:12px;border-radius:8px;font-size:12px}
-</style>
-</head>
-<body>
-<h2>ADAM BONE POSE INSPECTOR</h2>
-<p id="status">Loading...</p>
-<pre id="result">Please wait...</pre>
+
+<script>
+window.addEventListener('error', function (event) {
+  const box = document.getElementById('status');
+  if (box) box.textContent = 'GAME ERROR: ' + (event.message || 'تعذر تشغيل المشهد');
+});
+window.addEventListener('unhandledrejection', function (event) {
+  const box = document.getElementById('status');
+  if (box) box.textContent = 'LOAD ERROR: ' + String(event.reason || 'تعذر تحميل أحد الملفات');
+});
+</script>
 
 <script type="module">
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-const status=document.getElementById('status');
-const result=document.getElementById('result');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87968a);
+scene.fog=new THREE.FogExp2(0x87968a,0.0085);
 
-async function inspect(){
-try{
-const response=await fetch('./Military_Male_01.glb');
-if(!response.ok) throw new Error('HTTP '+response.status);
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,300);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.12;
+document.body.appendChild(renderer.domElement);
 
-const buffer=await response.arrayBuffer();
-const loader=new GLTFLoader();
-loader.setMeshoptDecoder(MeshoptDecoder);
+scene.add(new THREE.HemisphereLight(0xdce8e2,0x273323,1.45));
+const sun=new THREE.DirectionalLight(0xffedcf,2.0);
+sun.position.set(-28,48,22);
+sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-48; sun.shadow.camera.right=48;
+sun.shadow.camera.top=48; sun.shadow.camera.bottom=-48;
+sun.shadow.bias=-0.00025;
+scene.add(sun);
 
-const gltf=await new Promise((resolve,reject)=>{
-loader.parse(buffer,'',resolve,reject);
+const mat=(color)=>new THREE.MeshStandardMaterial({color});
+const green=mat(0x536b3b),darkGreen=mat(0x29472b);
+const brown=mat(0x55402a),skin=mat(0xc99b73);
+const uniform=mat(0x46543a),helmet=mat(0x303a2a);
+const gunMat=mat(0x202326),enemyMat=mat(0x71352e);
+
+// REALISTIC MILITARY FOREST ENVIRONMENT
+// Procedural ground texture
+const groundCanvas = document.createElement('canvas');
+groundCanvas.width = groundCanvas.height = 512;
+const gctx = groundCanvas.getContext('2d');
+gctx.fillStyle = '#4b5139';
+gctx.fillRect(0, 0, 512, 512);
+
+for (let i = 0; i < 18000; i++) {
+ const x = Math.random() * 512, y = Math.random() * 512;
+ const r = 1 + Math.random() * 5;
+ const colors = ['#343c2c','#596044','#6b6547','#292f25','#77704d','#414936'];
+ gctx.globalAlpha = 0.12 + Math.random() * 0.24;
+ gctx.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+ gctx.beginPath(); gctx.ellipse(x,y,r,r*(.4+Math.random()),Math.random()*3,0,Math.PI*2); gctx.fill();
+}
+gctx.globalAlpha = 1;
+// Fine surface relief texture for soil and leaf litter
+const bumpCanvas=document.createElement('canvas');
+bumpCanvas.width=bumpCanvas.height=256;
+const bctx=bumpCanvas.getContext('2d');
+bctx.fillStyle='#777777'; bctx.fillRect(0,0,256,256);
+for(let i=0;i<12000;i++){
+ const v=70+Math.random()*120; bctx.fillStyle=`rgb(${v},${v},${v})`;
+ const x=Math.random()*256,y=Math.random()*256,r=.4+Math.random()*2;
+ bctx.fillRect(x,y,r,r);
+}
+const groundBump=new THREE.CanvasTexture(bumpCanvas);
+groundBump.wrapS=groundBump.wrapT=THREE.RepeatWrapping;
+groundBump.repeat.set(5,5);
+const groundTexture = new THREE.CanvasTexture(groundCanvas);
+groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping;
+groundTexture.repeat.set(5,5);
+groundTexture.colorSpace = THREE.SRGBColorSpace;
+
+const forestGroundMat = new THREE.MeshStandardMaterial({
+ map: groundTexture, bumpMap:groundBump, bumpScale:0.11, color: 0xffffff, roughness: 1
 });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(220,220), forestGroundMat);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
 
-const scene=gltf.scene;
-scene.updateMatrixWorld(true);
-
-let skeleton=null;
-scene.traverse(obj=>{
-if(!skeleton && obj.isSkinnedMesh) skeleton=obj.skeleton;
-});
-
-if(!skeleton) throw new Error('No skeleton found');
-
-const wanted=[
-'Bip01_Pelvis',
-'Bip01_Spine',
-'Bip01_Spine1',
-'Bip01_Spine2',
-'Bip01_Neck',
-'Bip01_R_Clavicle',
-'Bip01_L_Clavicle',
-'Bip01_R_UpperArm',
-'Bip01_L_UpperArm',
-'Bip01_R_Forearm',
-'Bip01_L_Forearm',
-'Bip01_R_Hand',
-'Bip01_L_Hand',
-'Bip01_R_Thigh',
-'Bip01_L_Thigh',
-'Bip01_R_Calf',
-'Bip01_L_Calf',
-'Bip01_R_Foot',
-'Bip01_L_Foot',
-'Bip01_R_Toe0',
-'Bip01_L_Toe0'
+// Shared forest materials and geometry
+// Procedural bark grain texture shared by all tree trunks
+const barkCanvas=document.createElement('canvas');
+barkCanvas.width=128; barkCanvas.height=256;
+const barkCtx=barkCanvas.getContext('2d');
+barkCtx.fillStyle='#51402e'; barkCtx.fillRect(0,0,128,256);
+for(let i=0;i<650;i++){
+ barkCtx.strokeStyle=Math.random()>.5?'rgba(25,17,10,.32)':'rgba(151,119,78,.22)';
+ barkCtx.lineWidth=.5+Math.random()*2;
+ const x=Math.random()*128; barkCtx.beginPath(); barkCtx.moveTo(x,Math.random()*256);
+ barkCtx.lineTo(x+(Math.random()-.5)*7,Math.random()*256); barkCtx.stroke();
+}
+const barkTexture=new THREE.CanvasTexture(barkCanvas);
+barkTexture.wrapS=barkTexture.wrapT=THREE.RepeatWrapping; barkTexture.repeat.set(1,2);
+const barkMat = new THREE.MeshStandardMaterial({map:barkTexture,color:0xffffff,roughness:1});
+const barkLightMat = new THREE.MeshStandardMaterial({color:0x66503a,roughness:1});
+const leafMats = [
+ new THREE.MeshStandardMaterial({color:0x263b27,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x30482d,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x405638,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x536344,roughness:1})
 ];
+const trunkGeo = new THREE.CylinderGeometry(.18,.34,1,9);
+const branchGeo = new THREE.CylinderGeometry(.055,.11,1,6);
+const crownGeo = new THREE.SphereGeometry(1,12,9);
+const rockMat = new THREE.MeshStandardMaterial({color:0x57584d,roughness:1});
+const rockGeo = new THREE.DodecahedronGeometry(1,1);
 
-const lines=[];
-lines.push('ADAM ORIGINAL BONE POSE');
-lines.push('MODEL SIZE: '+buffer.byteLength);
-lines.push('TOTAL BONES: '+skeleton.bones.length);
-lines.push('ANIMATIONS: '+gltf.animations.length);
-lines.push('\nANGLES ARE IN DEGREES');
-lines.push('LOCAL = relative to parent');
-lines.push('WORLD = scene position');
-
-for(const name of wanted){
-const bone=skeleton.bones.find(b=>b.name===name);
-if(!bone){
-lines.push('\nNOT FOUND: '+name);
-continue;
+// Uneven-looking forest floor: low mounds, roots and scattered rocks
+for(let i=0;i<95;i++){
+ const x=(Math.random()-.5)*205, z=(Math.random()-.5)*205;
+ if(Math.abs(x)<12 && Math.abs(z)<12) continue;
+ const mound=new THREE.Mesh(new THREE.SphereGeometry(1,10,7),
+   new THREE.MeshStandardMaterial({color: i%2?0x55533b:0x484a35,roughness:1}));
+ mound.scale.set(2+Math.random()*5,.12+Math.random()*.22,2+Math.random()*4);
+ mound.position.set(x,-.04,z);
+ scene.add(mound);
+}
+for(let i=0;i<155;i++){
+ const x=(Math.random()-.5)*205, z=(Math.random()-.5)*205;
+ if(Math.abs(x)<9 && Math.abs(z)<9) continue;
+ const rock=new THREE.Mesh(rockGeo,rockMat);
+ const sc=.18+Math.random()*.85;
+ rock.scale.set(sc*(.8+Math.random()),sc*.55,sc*(.7+Math.random()));
+ rock.position.set(x,sc*.22,z);
+ rock.rotation.set(Math.random(),Math.random()*3,Math.random());
+ rock.castShadow=true; rock.receiveShadow=true; scene.add(rock);
 }
 
-const euler=new THREE.Euler().setFromQuaternion(bone.quaternion,'XYZ');
-const world=new THREE.Vector3();
-bone.getWorldPosition(world);
+// Natural broadleaf trees with tapered trunks, visible branches and irregular crowns
+function makeTree(x,z,s=1){
+ const tree=new THREE.Group();
+ const trunk=new THREE.Mesh(trunkGeo,barkMat);
+ trunk.scale.set(s,s*5.1,s);
+ trunk.position.y=s*2.55;
+ trunk.castShadow=true; trunk.receiveShadow=true; tree.add(trunk);
 
-const deg=v=>(THREE.MathUtils.radToDeg(v)).toFixed(2);
-const vec=v=>`(${v.x.toFixed(3)}, ${v.y.toFixed(3)}, ${v.z.toFixed(3)})`;
+ // Exposed roots
+ for(let a=0;a<4;a++){
+  const ang=a*Math.PI/2+Math.random()*.35;
+  const root=new THREE.Mesh(new THREE.CylinderGeometry(.025*s,.13*s,1.05*s,6),barkLightMat);
+  root.position.set(Math.sin(ang)*.35*s,.12*s,Math.cos(ang)*.35*s);
+  root.rotation.z=Math.cos(ang)*.75;
+  root.rotation.x=Math.sin(ang)*.75;
+  tree.add(root);
+ }
 
-lines.push('\n--------------------');
-lines.push('BONE: '+bone.name);
-lines.push('PARENT: '+(bone.parent?.name||'none'));
-lines.push('LOCAL POSITION: '+vec(bone.position));
-lines.push('LOCAL ROTATION XYZ: '+vec({
-x:Number(deg(euler.x)),
-y:Number(deg(euler.y)),
-z:Number(deg(euler.z))
+ // Main branches
+ for(let b=0;b<4;b++){
+  const ang=b*Math.PI/2+Math.random()*.5;
+  const branch=new THREE.Mesh(branchGeo,barkLightMat);
+  branch.scale.set(s,s*(1.5+Math.random()*.7),s);
+  branch.position.set(Math.sin(ang)*.48*s,3.35*s,Math.cos(ang)*.48*s);
+  branch.rotation.z=Math.sin(ang)*.72;
+  branch.rotation.x=Math.cos(ang)*.72;
+  tree.add(branch);
+ }
+
+ // Several overlapping foliage masses create a less geometric canopy
+ const count=7+Math.floor(Math.random()*5);
+ for(let k=0;k<count;k++){
+  const crown=new THREE.Mesh(crownGeo,leafMats[Math.floor(Math.random()*leafMats.length)]);
+  const spread=.72+Math.random()*.9;
+  crown.scale.set(spread*s,(.62+Math.random()*.58)*s,spread*(.78+Math.random()*.35)*s);
+  crown.position.set((Math.random()-.5)*2.15*s,(4.0+Math.random()*1.65)*s,(Math.random()-.5)*2.15*s);
+  crown.rotation.set(Math.random(),Math.random()*3,Math.random());
+  crown.castShadow=true; tree.add(crown);
+ }
+ tree.position.set(x,0,z);
+ tree.rotation.y=Math.random()*Math.PI*2;
+ scene.add(tree);
+}
+
+// Dense woodland, leaving the player's starting clearing open
+for(let i=0;i<125;i++){
+ let x=(Math.random()-.5)*195, z=(Math.random()-.5)*195;
+ if(Math.abs(x)<13 && Math.abs(z)<13) continue;
+ const scale=.78+Math.random()*1.45;
+ makeTree(x,z,scale);
+}
+
+// Low undergrowth and grass clumps
+const grassMats=[
+ new THREE.MeshStandardMaterial({color:0x465238,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x657047,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x343f2c,roughness:1})
+];
+for(let i=0;i<190;i++){
+ const x=(Math.random()-.5)*205,z=(Math.random()-.5)*205;
+ if(Math.abs(x)<10 && Math.abs(z)<10) continue;
+ const clump=new THREE.Group();
+ for(let j=0;j<3;j++){
+  const blade=new THREE.Mesh(new THREE.ConeGeometry(.09+Math.random()*.08,.45+Math.random()*.5,4),
+    grassMats[Math.floor(Math.random()*grassMats.length)]);
+  blade.position.set((Math.random()-.5)*.3,.2, (Math.random()-.5)*.3);
+  blade.rotation.z=(Math.random()-.5)*.65;
+  clump.add(blade);
+ }
+ clump.position.set(x,0,z); clump.rotation.y=Math.random()*6.28; scene.add(clump);
+}
+
+// Forest details: fallen timber, fern patches and subtle floating woodland dust
+const logMat = new THREE.MeshStandardMaterial({color:0x49382a, roughness:1});
+const cutWoodMat = new THREE.MeshStandardMaterial({color:0x786044, roughness:1});
+const logGeo = new THREE.CylinderGeometry(.22,.28,1,8);
+const cutGeo = new THREE.CylinderGeometry(.225,.225,.035,8);
+for(let i=0;i<24;i++){
+ const x=(Math.random()-.5)*190, z=(Math.random()-.5)*190;
+ if(Math.abs(x)<15 && Math.abs(z)<15) continue;
+ const length=2.5+Math.random()*3.5;
+ const log=new THREE.Group();
+ const trunkLog=new THREE.Mesh(logGeo,logMat);
+ trunkLog.rotation.z=Math.PI/2;
+ trunkLog.scale.set(1,length,1);
+ trunkLog.position.y=.28;
+ trunkLog.castShadow=true; trunkLog.receiveShadow=true; log.add(trunkLog);
+ const end=new THREE.Mesh(cutGeo,cutWoodMat);
+ end.rotation.z=Math.PI/2; end.position.set(length/2,.28,0); log.add(end);
+ log.position.set(x,0,z); log.rotation.y=Math.random()*Math.PI;
+ scene.add(log);
+}
+
+const fernMats=[
+ new THREE.MeshStandardMaterial({color:0x354b2d,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x52653a,roughness:1})
+];
+const fernStemGeo=new THREE.ConeGeometry(.075,1.15,5);
+for(let i=0;i<58;i++){
+ const x=(Math.random()-.5)*195,z=(Math.random()-.5)*195;
+ if(Math.abs(x)<11 && Math.abs(z)<11) continue;
+ const fern=new THREE.Group();
+ const fm=fernMats[Math.floor(Math.random()*fernMats.length)];
+ for(let f=0;f<6;f++){
+  const frond=new THREE.Mesh(fernStemGeo,fm);
+  const a=f*Math.PI/3;
+  frond.position.set(Math.sin(a)*.34,.43,Math.cos(a)*.34);
+  frond.rotation.z=Math.cos(a)*.72;
+  frond.rotation.x=Math.sin(a)*.72;
+  fern.add(frond);
+ }
+ fern.position.set(x,0,z); fern.rotation.y=Math.random()*Math.PI*2;
+ scene.add(fern);
+}
+
+// Very light dust motes visible in sunlit gaps; kept deliberately low-count for phones
+const dustCount=65;
+const dustPositions=new Float32Array(dustCount*3);
+for(let i=0;i<dustCount;i++){
+ dustPositions[i*3]=(Math.random()-.5)*90;
+ dustPositions[i*3+1]=1+Math.random()*8;
+ dustPositions[i*3+2]=(Math.random()-.5)*90;
+}
+const dustGeometry=new THREE.BufferGeometry();
+dustGeometry.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));
+const dust=new THREE.Points(dustGeometry,new THREE.PointsMaterial({
+ color:0xd7d0a5,size:.055,transparent:true,opacity:.2,depthWrite:false
 }));
-lines.push('LOCAL QUATERNION: '+vec({
-x:bone.quaternion.x,
-y:bone.quaternion.y,
-z:bone.quaternion.z
-})+' w='+bone.quaternion.w.toFixed(4));
-lines.push('WORLD POSITION: '+vec(world));
+scene.add(dust);
+
+// Winding muddy military track made from short ground-hugging segments
+const trackMat=new THREE.MeshStandardMaterial({color:0x514432,roughness:1});
+const trackPoints=[
+ new THREE.Vector3(-105,.025,38),new THREE.Vector3(-70,.025,30),
+ new THREE.Vector3(-38,.025,17),new THREE.Vector3(-8,.025,21),
+ new THREE.Vector3(24,.025,8),new THREE.Vector3(58,.025,-5),
+ new THREE.Vector3(105,.025,-18)
+];
+for(let i=0;i<trackPoints.length-1;i++){
+ const a=trackPoints[i],b=trackPoints[i+1];
+ const dx=b.x-a.x,dz=b.z-a.z;
+ const length=Math.hypot(dx,dz);
+ const segment=new THREE.Mesh(new THREE.BoxGeometry(length, .035, 5.2),trackMat);
+ segment.position.set((a.x+b.x)/2,.015,(a.z+b.z)/2);
+ segment.rotation.y=-Math.atan2(dz,dx);
+ segment.receiveShadow=true; scene.add(segment);
 }
 
-result.textContent=lines.join('\n');
-status.textContent='POSE INSPECTION COMPLETE';
+// Military field position: sandbag walls, supply crates and camouflage tents
+const sandMat=new THREE.MeshStandardMaterial({color:0x777052,roughness:1});
+const crateMat=new THREE.MeshStandardMaterial({color:0x51432d,roughness:1});
+const tentMat=new THREE.MeshStandardMaterial({color:0x354333,roughness:1});
+function makeSandbagWall(x,z,rotation=0){
+ const wall=new THREE.Group();
+ for(let row=0;row<2;row++){
+  for(let n=0;n<5;n++){
+   const bag=new THREE.Mesh(new THREE.BoxGeometry(1.05,.38,.52),sandMat);
+   bag.position.set((n-2)*.94,.22+row*.36+(n%2)*.035,0);
+   bag.rotation.y=(n%2)*.035;
+   bag.castShadow=true; bag.receiveShadow=true; wall.add(bag);
+  }
+ }
+ wall.position.set(x,0,z); wall.rotation.y=rotation; scene.add(wall);
+}
+makeSandbagWall(-18,-12,.15);
+makeSandbagWall(19,-28,-.2);
+makeSandbagWall(31,24,Math.PI/2);
 
-}catch(error){
-status.textContent='INSPECTION FAILED';
-result.textContent=error.stack||String(error);
+function makeCrate(x,z){
+ const crate=new THREE.Mesh(new THREE.BoxGeometry(.9,.8,.85),crateMat);
+ crate.position.set(x,.4,z); crate.rotation.y=Math.random()*.5;
+ crate.castShadow=true; crate.receiveShadow=true; scene.add(crate);
+ const stripe=new THREE.Mesh(new THREE.BoxGeometry(.94,.09,.88),
+  new THREE.MeshStandardMaterial({color:0x88764d,roughness:1}));
+ stripe.position.set(x,.42,z); stripe.rotation.y=crate.rotation.y; scene.add(stripe);
 }
+makeCrate(-21,-15); makeCrate(-20,-16); makeCrate(22,-30); makeCrate(33,22);
+
+function makeTent(x,z,rotation=0){
+ const tent=new THREE.Group();
+ const fabric=new THREE.Mesh(new THREE.ConeGeometry(2.35,2.15,4),tentMat);
+ fabric.position.y=1.08; fabric.rotation.y=Math.PI/4;
+ fabric.castShadow=true; tent.add(fabric);
+ const opening=new THREE.Mesh(new THREE.PlaneGeometry(.8,1.05),
+  new THREE.MeshStandardMaterial({color:0x171d17,side:THREE.DoubleSide}));
+ opening.position.set(0,.55,1.08); tent.add(opening);
+ tent.position.set(x,0,z); tent.rotation.y=rotation; scene.add(tent);
 }
-inspect();
+makeTent(-25,19,.3);
+makeTent(27,34,-.5);
+
+// Articulated human soldier
+function limb(parent,w,h,d,material,x,y,z){
+ const pivot=new THREE.Group();
+ pivot.position.set(x,y,z);
+ parent.add(pivot);
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+ mesh.position.y=-h/2;
+ mesh.castShadow=true;
+ pivot.add(mesh);
+ return pivot;
+}
+
+function makeSoldier(bodyMaterial=uniform){
+ const root=new THREE.Group();
+ const body=new THREE.Group();
+ root.add(body);
+
+ const torso=new THREE.Mesh(new THREE.BoxGeometry(.68,.85,.38),bodyMaterial);
+ torso.position.y=1.35;
+ torso.castShadow=true;
+ body.add(torso);
+
+ const head=new THREE.Mesh(new THREE.BoxGeometry(.38,.42,.38),skin);
+ head.position.y=2;
+ head.castShadow=true;
+ body.add(head);
+
+ const hat=new THREE.Mesh(new THREE.BoxGeometry(.48,.2,.48),helmet);
+ hat.position.y=2.28;
+ body.add(hat);
+
+ const leftLeg=limb(body,.2,.75,.22,bodyMaterial,-.2,.95,0);
+ const rightLeg=limb(body,.2,.75,.22,bodyMaterial,.2,.95,0);
+ const leftArm=limb(body,.19,.72,.2,bodyMaterial,-.43,1.65,0);
+ const rightArm=limb(body,.19,.72,.2,bodyMaterial,.43,1.65,0);
+
+ const weapon=new THREE.Group();
+ weapon.position.set(.35,1.37,-.2);
+ body.add(weapon);
+ const barrel=new THREE.Mesh(new THREE.BoxGeometry(.12,.13,.9),gunMat);
+ barrel.position.z=-.38;
+ weapon.add(barrel);
+ const grip=new THREE.Mesh(new THREE.BoxGeometry(.1,.25,.12),gunMat);
+ grip.position.set(0,-.16,-.1);
+ weapon.add(grip);
+
+ return {root,body,leftLeg,rightLeg,leftArm,rightArm,weapon,walk:0};
+}
+
+const player=makeSoldier();
+scene.add(player.root);
+
+// Procedural walking rig: animate the legs independently and keep the rifle-holding arms steady.
+function createProceduralRig(model) {
+  const rig = { leftUpperLeg: [], rightUpperLeg: [], leftLowerLeg: [], rightLowerLeg: [], leftArm: [], rightArm: [] };
+
+  model.traverse((obj) => {
+    if (!obj.isBone) return;
+    const name = obj.name.toLowerCase().replace(/[\s.\-]+/g, '_');
+    const isLeft = /(^|_)(l|left)(_|$)/.test(name) || /(^|_)left/.test(name);
+    const isRight = /(^|_)(r|right)(_|$)/.test(name) || /(^|_)right/.test(name);
+    if (!isLeft && !isRight) return;
+
+    const entry = { bone: obj, base: obj.rotation.clone() };
+    const side = isLeft ? 'left' : 'right';
+    if (/(thigh|upleg|upper_leg)/.test(name)) {
+      rig[side + 'UpperLeg'].push(entry);
+    } else if (/(calf|shin|lowerleg|lower_leg)/.test(name)) {
+      rig[side + 'LowerLeg'].push(entry);
+    } else if (/(upperarm|upper_arm|arm|forearm)/.test(name)) {
+      rig[side + 'Arm'].push(entry);
+    }
+  });
+
+  console.log('Adam gait bones:', Object.fromEntries(Object.entries(rig).map(([k,v]) => [k, v.map(x => x.bone.name)])));
+  return rig;
+}
+
+function animateRealSoldier(s, dt, amount) {
+  const rig = s.realRig;
+  if (!rig) return;
+
+  // Drive the gait from the character's actual movement speed. This keeps
+  // the steps synchronized with travel instead of running on a fixed timer.
+  const speed = THREE.MathUtils.clamp(amount, 0, 1) * 5.4;
+  const moving = speed > 0.12;
+  const running = speed > 3.7;
+
+  if (moving) {
+    // A slower, shorter walking stride and a quicker but controlled running stride.
+    const cadence = 4.8 + speed * 1.28;
+    s.walk += dt * cadence;
+
+    const phase = s.walk;
+    const stride = THREE.MathUtils.lerp(0.18, 0.34, THREE.MathUtils.clamp((speed - 1.5) / 3.9, 0, 1));
+    const leftSwing = Math.sin(phase) * stride;
+    const rightSwing = -leftSwing;
+
+    // Alternate the thighs. Smaller arcs reduce the exaggerated bicycle-like motion.
+    rig.leftUpperLeg.forEach(x => { x.bone.rotation.x = x.base.x + leftSwing; });
+    rig.rightUpperLeg.forEach(x => { x.bone.rotation.x = x.base.x + rightSwing; });
+
+    // Knees flex during the recovery part of each step, then extend for foot contact.
+    const kneeFlex = running ? 0.34 : 0.22;
+    const leftRecovery = Math.max(0, -Math.sin(phase + 0.25));
+    const rightRecovery = Math.max(0, Math.sin(phase + 0.25));
+    rig.leftLowerLeg.forEach(x => { x.bone.rotation.x = x.base.x + leftRecovery * kneeFlex; });
+    rig.rightLowerLeg.forEach(x => { x.bone.rotation.x = x.base.x + rightRecovery * kneeFlex; });
+  } else {
+    const k = 1 - Math.exp(-12 * dt);
+    ['leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg'].forEach(key => {
+      rig[key].forEach(x => { x.bone.rotation.x += (x.base.x - x.bone.rotation.x) * k; });
+    });
+  }
+
+  // Keep both arms steady in the rifle-ready pose.
+  ['leftArm','rightArm'].forEach(key => {
+    rig[key].forEach(x => {
+      x.bone.rotation.x = THREE.MathUtils.damp(x.bone.rotation.x, x.base.x, 14, dt);
+    });
+  });
+
+  if (s.realModel) {
+    const baseY = s.modelBaseY ?? s.realModel.position.y;
+    // Very subtle vertical movement: avoid the floating/bouncing appearance.
+    const bob = moving ? Math.abs(Math.sin(s.walk * 2)) * (running ? 0.018 : 0.010) : 0;
+    s.realModel.position.y = THREE.MathUtils.damp(s.realModel.position.y, baseY + bob, 12, dt);
+  }
+}
+
+// Load Adam's model and show the exact network/parse error if it fails
+const soldierLoader = new GLTFLoader();
+soldierLoader.setMeshoptDecoder(MeshoptDecoder);
+const statusBox = document.getElementById('status');
+const soldierURL = 'https://hwh592305-commits.github.io/LAST-FRONTIER/Military_Male_01.glb?v=4';
+
+statusBox.textContent = 'CHECKING ADAM MODEL FILE...';
+
+async function loadAdamModel() {
+  try {
+    const response = await fetch(soldierURL, { cache: 'no-store' });
+
+    if (!response.ok) {
+      throw new Error('HTTP ' + response.status + ' ' + response.statusText);
+    }
+
+    const contentType = response.headers.get('content-type') || 'unknown';
+    const buffer = await response.arrayBuffer();
+
+    if (buffer.byteLength < 20) {
+      throw new Error('File is too small: ' + buffer.byteLength + ' bytes');
+    }
+
+    const magic = new TextDecoder().decode(new Uint8Array(buffer, 0, 4));
+    if (magic !== 'glTF') {
+      throw new Error('Not a GLB file. First bytes: ' + magic +
+        ' | Content-Type: ' + contentType);
+    }
+
+    statusBox.textContent = 'PARSING ADAM MODEL...';
+
+    soldierLoader.parse(
+      buffer,
+      'https://hwh592305-commits.github.io/LAST-FRONTIER/',
+      (gltf) => {
+        const model = gltf.scene;
+        model.updateMatrixWorld(true);
+
+        const initialBox = new THREE.Box3().setFromObject(model);
+        const initialSize = new THREE.Vector3();
+        initialBox.getSize(initialSize);
+
+        if (initialSize.y > 0) {
+          const scale = 2.05 / initialSize.y;
+          model.scale.setScalar(scale);
+        }
+
+        model.updateMatrixWorld(true);
+
+        const box = new THREE.Box3().setFromObject(model);
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        model.position.x -= center.x;
+        model.position.z -= center.z;
+        model.position.y -= box.min.y;
+
+        model.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            if (obj.material) {
+              const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+              materials.forEach((m) => { m.side = THREE.DoubleSide; });
+            }
+          }
+        });
+
+        player.root.add(model);
+        player.realModel = model;
+        player.modelBaseY = model.position.y;
+        player.realRig = createProceduralRig(model);
+        player.body.visible = false;
+        model.visible = true;
+        statusBox.textContent = 'ADAM MODEL LOADED';
+        console.log('Military_Male_01.glb loaded successfully');
+      },
+      (error) => {
+        console.error('GLB parse error:', error);
+        statusBox.textContent = 'GLB PARSE ERROR: ' + (error.message || String(error));
+      }
+    );
+  } catch (error) {
+    console.error('GLB fetch/check error:', error);
+    statusBox.textContent = 'GLB FILE ERROR: ' + (error.message || String(error));
+  }
+}
+
+loadAdamModel();
+
+const enemies=[];
+for(let i=0;i<9;i++){
+ const e=makeSoldier(enemyMat);
+ scene.add(e.root);
+ e.root.position.set((Math.random()-.5)*45,0,-15-Math.random()*35);
+ e.hp=100;
+ e.alive=true;
+ enemies.push(e);
+}
+
+let yaw=0,firstPerson=false,aiming=false;
+let ammo=30,reloading=false;
+let joyX=0,joyY=0;
+let vy=0,jumping=false;
+let moveAmount=0;
+const moveVelocity = new THREE.Vector3();
+const desiredMoveVelocity = new THREE.Vector3();
+const clock=new THREE.Clock();
+
+const joy=document.getElementById('joystick');
+const stick=document.getElementById('stick');
+let joyActive=false;
+
+function moveJoy(e){
+ const r=joy.getBoundingClientRect();
+ let x=e.clientX-(r.left+r.width/2);
+ let y=e.clientY-(r.top+r.height/2);
+ const max=43,len=Math.hypot(x,y);
+ if(len>max){x=x/len*max;y=y/len*max}
+ joyX=x/max;joyY=y/max;
+ stick.style.left=(34+x)+'px';
+ stick.style.top=(34+y)+'px';
+}
+joy.addEventListener('pointerdown',e=>{
+ joyActive=true;
+ joy.setPointerCapture(e.pointerId);
+ moveJoy(e);
+});
+joy.addEventListener('pointermove',e=>{if(joyActive)moveJoy(e)});
+function stopJoy(){
+ joyActive=false;joyX=0;joyY=0;
+ stick.style.left='34px';stick.style.top='34px';
+}
+joy.addEventListener('pointerup',stopJoy);
+joy.addEventListener('pointercancel',stopJoy);
+
+function animateSoldier(s,dt,amount){
+ if(s.realModel){
+  animateRealSoldier(s,dt,amount);
+  return;
+ }
+ if(amount>.05){
+  s.walk+=dt*(amount>0.7?13:8);
+  const swing=Math.sin(s.walk)*.65*amount;
+  s.leftLeg.rotation.x=swing;
+  s.rightLeg.rotation.x=-swing;
+  s.leftArm.rotation.x=-swing*.7;
+  s.rightArm.rotation.x=swing*.7-.35;
+  s.body.position.y=Math.abs(Math.sin(s.walk*2))*.045*amount;
+ }else{
+  s.leftLeg.rotation.x=THREE.MathUtils.damp(s.leftLeg.rotation.x,0,8,dt);
+  s.rightLeg.rotation.x=THREE.MathUtils.damp(s.rightLeg.rotation.x,0,8,dt);
+  s.leftArm.rotation.x=THREE.MathUtils.damp(s.leftArm.rotation.x,0,8,dt);
+  s.rightArm.rotation.x=THREE.MathUtils.damp(s.rightArm.rotation.x,-.35,8,dt);
+  s.body.position.y=THREE.MathUtils.damp(s.body.position.y,0,8,dt);
+ }
+}
+
+
+function fire(){
+ if(ammo<=0||reloading)return;
+
+ ammo--;
+ document.getElementById('ammo').textContent=ammo;
+
+ // تحديث الكاميرا والتصويب من منتصف الشاشة
+ camera.updateMatrixWorld(true);
+
+ const raycaster=new THREE.Raycaster();
+ raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+ raycaster.far=80;
+
+ // البحث عن الأعداء الأحياء فقط
+ const aliveEnemies=enemies.filter(e=>e.alive);
+ const targets=aliveEnemies.map(e=>e.root);
+
+ const hits=raycaster.intersectObjects(targets,true);
+
+ if(hits.length>0){
+  const hit=hits[0];
+
+  // تحديد العدو المصاب
+  let target=aliveEnemies.find(e=>{
+   let obj=hit.object;
+   while(obj){
+    if(obj===e.root)return true;
+    obj=obj.parent;
+   }
+   return false;
+  });
+
+  if(target){
+   // الرأس أعلى من الجسم
+   const hitHeight=hit.point.y-target.root.position.y;
+   const headshot=hitHeight>1.8;
+
+   const damage=headshot?100:(aiming?55:35);
+   target.hp-=damage;
+
+   const status=document.getElementById('status');
+   status.textContent=headshot?'HEADSHOT!':'ENEMY HIT!';
+
+   if(target.hp<=0){
+    target.alive=false;
+    target.root.visible=false;
+    status.textContent=headshot?'HEADSHOT - ELIMINATED':'ENEMY ELIMINATED';
+    updateMission();
+   }
+  }
+ }
+}
+
+document.getElementById('fire').addEventListener('pointerdown',fire);
+
+document.getElementById('reload').addEventListener('click',()=>{
+ if(reloading||ammo===30)return;
+ reloading=true;
+ document.getElementById('status').textContent='RELOADING...';
+ setTimeout(()=>{
+  ammo=30;reloading=false;
+  document.getElementById('ammo').textContent=ammo;
+  document.getElementById('status').textContent='OBJECTIVE: ELIMINATE ENEMIES';
+ },1300);
+});
+
+document.getElementById('camera').addEventListener('click',()=>{
+ firstPerson=!firstPerson;
+});
+document.getElementById('aim').addEventListener('click',()=>{
+ aiming=!aiming;
+ document.getElementById('aim').style.background=aiming?'#9a7628':'#202a20dd';
+});
+document.getElementById('jump').addEventListener('click',()=>{
+ if(!jumping && player.root.position.y <= 0.001){vy=6.2;jumping=true}
+});
+
+function updateMission(){
+ const left=enemies.filter(e=>e.alive).length;
+ document.getElementById('status').textContent=
+ left===0?'MISSION COMPLETE — AREA SECURED':'ENEMIES REMAINING: '+left;
+}
+
+function update(dt){
+ // Slow drifting dust adds atmosphere without heavy post-processing
+ const dustArray=dust.geometry.attributes.position.array;
+ for(let i=0;i<dustCount;i++){
+  dustArray[i*3+1]+=dt*.12;
+  dustArray[i*3]+=Math.sin(clock.elapsedTime*.35+i)*dt*.025;
+  if(dustArray[i*3+1]>9) dustArray[i*3+1]=1;
+ }
+ dust.geometry.attributes.position.needsUpdate=true;
+ const inputLength = Math.min(1, Math.hypot(joyX, joyY));
+ desiredMoveVelocity.set(0, 0, 0);
+
+ if (inputLength > 0.045) {
+  const desiredYaw = Math.atan2(joyX, -joyY);
+  // Turn into the movement direction smoothly rather than snapping instantly.
+  const yawDifference = Math.atan2(Math.sin(desiredYaw - yaw), Math.cos(desiredYaw - yaw));
+  yaw += yawDifference * (1 - Math.exp(-10.5 * dt));
+
+  const runInput = inputLength > 0.78;
+  const speed = aiming ? 2.0 : (runInput ? 5.4 : 2.65);
+  desiredMoveVelocity.set(
+   Math.sin(desiredYaw) * speed * inputLength,
+   0,
+   -Math.cos(desiredYaw) * speed * inputLength
+  );
+ }
+
+ // Acceleration and braking make starts and stops feel weighted and less slippery.
+ const response = inputLength > 0.045 ? 12.5 : 17.0;
+ moveVelocity.lerp(desiredMoveVelocity, 1 - Math.exp(-response * dt));
+ player.root.position.x += moveVelocity.x * dt;
+ player.root.position.z += moveVelocity.z * dt;
+ moveAmount = Math.min(1, moveVelocity.length() / 5.4);
+
+ player.root.position.x=THREE.MathUtils.clamp(player.root.position.x,-85,85);
+ player.root.position.z=THREE.MathUtils.clamp(player.root.position.z,-85,85);
+ player.root.rotation.y=yaw;
+
+ if(jumping || player.root.position.y > 0){
+  vy -= 16.5 * dt;
+  player.root.position.y += vy * dt;
+  if(player.root.position.y <= 0){
+   player.root.position.y = 0;
+   vy = 0;
+   jumping = false;
+  }
+ }
+
+ animateSoldier(player,dt,moveAmount);
+
+ enemies.forEach(e=>{
+  if(!e.alive)return;
+  const dx=player.root.position.x-e.root.position.x;
+  const dz=player.root.position.z-e.root.position.z;
+  const d=Math.hypot(dx,dz);
+  let moving=false;
+  if(d>5&&d<35){
+   e.root.position.x+=dx/d*dt*.8;
+   e.root.position.z+=dz/d*dt*.8;
+   e.root.rotation.y=Math.atan2(dx,-dz);
+   moving=true;
+  }
+  animateSoldier(e,dt,moving?.4:0);
+ });
+
+ const forward=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw));
+ if(firstPerson){
+  camera.position.set(player.root.position.x,player.root.position.y+1.8,player.root.position.z);
+  camera.lookAt(player.root.position.clone().add(forward.multiplyScalar(20)).add(new THREE.Vector3(0,1.5,0)));
+ }else{
+  const offset=new THREE.Vector3(-Math.sin(yaw)*9.2,4.1,Math.cos(yaw)*9.2);
+  const target=player.root.position.clone().add(offset);
+  camera.position.lerp(target,1-Math.exp(-3.8*dt));
+  camera.lookAt(player.root.position.x,player.root.position.y+1.05,player.root.position.z);
+ }
+}
+
+function resize(){
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+ document.getElementById('rotate').style.display=innerWidth<innerHeight?'flex':'none';
+}
+window.addEventListener('resize',resize);
+resize();
+
+function loop(){
+ requestAnimationFrame(loop);
+ const dt=Math.min(clock.getDelta(),.04);
+ update(dt);
+ renderer.render(scene,camera);
+}
+loop();
 </script>
 </body>
 </html>
+ 
+ 
+ 
